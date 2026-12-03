@@ -13,9 +13,9 @@ description: |
   editor of a field's definition, the accordion or list display, the projection writer that keeps
   per-set rows in step with the payloads, and the Report Builder entity over those rows.
 
-  **Requirements:** Moodle 5.3, PHP 8.3 or later; PostgreSQL 17+, MySQL 8.4+ or MariaDB 11.4+.
-  Optional: `local_dictionaries` for dictionary columns and `customfield_pattern` for pattern
-  columns; neither is a declared dependency.
+  **Requirements:** Moodle 4.5 LTS, PHP 8.1 or later; PostgreSQL 13+, MySQL 8.0+ or MariaDB 10.6.7+.
+  Optional: `local_dictionaries` for dictionary columns; it is not a declared dependency.
+  `customfield_pattern`, which provides pattern columns, supports Moodle 5.1 and later only.
 
   **Data stored:** none. The engine has no database table, setting, preference, cache, file area,
   event or scheduled task, and stores no personal data; the plugin that uses it keeps the values in
@@ -26,7 +26,7 @@ labels:
 links:
   docs: https://github.com/uaiblaine/moodle-local_repeatable#readme
   issues: https://github.com/uaiblaine/moodle-local_repeatable/issues
-  changelog: https://github.com/uaiblaine/moodle-local_repeatable/blob/MOODLE_503_STABLE/CHANGELOG.md
+  changelog: https://github.com/uaiblaine/moodle-local_repeatable/blob/MOODLE_405_STABLE/CHANGELOG.md
 screenshots:
   - path: docs/screenshots/camp/01-edit-widget.png
     caption: "The edit widget: a table with one row per set, typed columns, and add and remove controls"
