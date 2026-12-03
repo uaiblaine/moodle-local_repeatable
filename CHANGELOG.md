@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- The edit widget's remove (trash) button no longer underlines on hover or keyboard focus, and core's dark mode no
+  longer underlines it at rest, in a page or a dialogue; it keeps its red ink (version `2024100702`).
 - Release zips and GitHub downloads now carry `lang/pt_br`, with every other language in the
   repository: many sites install straight from GitHub. The package for the Moodle plugins
   directory stays English-only and is built apart.

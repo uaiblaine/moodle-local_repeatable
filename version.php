@@ -24,7 +24,7 @@
 
 defined('MOODLE_INTERNAL') || die();
 
-$plugin->version   = 2024100701;
+$plugin->version   = 2024100702;
 $plugin->requires  = 2024100700;
 $plugin->component = 'local_repeatable';
 $plugin->maturity  = MATURITY_STABLE;
