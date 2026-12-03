@@ -476,3 +476,24 @@
     font-style: italic;
     opacity: 0.85;
 }
+
+/*
+ * The edit widget's "remove" button is an action that stands on its own, never a link inside prose: it carries no
+ * underline, at rest or hovered, in either colour mode, and the focus ring marks the keyboard. Core's dark mode
+ * underlines every link of #page-header, #region-main and #page-footer (theme/boost/scss/moodle/dark.scss, at (1,8,1)
+ * since 5.3.1+ of 2026-12-03, a .btn-link included) and Bootstrap underlines a .btn-link on hover, at (0,2,0): two ids
+ * outweigh the first. A dialogue is appended to body, outside #page, where only Bootstrap's hover applies. The button
+ * keeps its text-danger ink, an !important utility, so the pointer cannot change it. Every btn-link the plugin draws
+ * is in this list: tests/local/link_buttons_css_test.php enumerates them from the tree.
+ */
+#page-wrapper #page .local-repeatable-set .btn-link[data-action="removeset"],
+.modal .local-repeatable-set .btn-link[data-action="removeset"] {
+    text-decoration: none;
+}
+
+#page-wrapper #page .local-repeatable-set .btn-link[data-action="removeset"]:hover,
+#page-wrapper #page .local-repeatable-set .btn-link[data-action="removeset"]:focus,
+.modal .local-repeatable-set .btn-link[data-action="removeset"]:hover,
+.modal .local-repeatable-set .btn-link[data-action="removeset"]:focus {
+    text-decoration: none;
+}
