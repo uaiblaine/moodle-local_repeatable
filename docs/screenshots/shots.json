@@ -1,0 +1,69 @@
+[
+  {
+    "name": "edit-widget",
+    "user": "admin",
+    "theme": "boost",
+    "url": "/user/edit.php?id=1827908",
+    "caption": "The edit widget: a table with one row per set, typed columns, and add and remove controls",
+    "camp": true,
+    "actions": [
+      {
+        "click": ".collapseexpand"
+      },
+      {
+        "wait": 600
+      }
+    ],
+    "viewport": "1440x1440",
+    "clip": "#id_category_3 .fcontainer",
+    "pad": 0
+  },
+  {
+    "name": "column-editor",
+    "user": "admin",
+    "theme": "boost",
+    "url": "/user/profile/index.php",
+    "caption": "The column editor: an administrator defines each column's key, label and input type once for every set",
+    "camp": true,
+    "actions": [
+      {
+        "click": "[data-action=\"editfield\"][data-id=\"5\"]"
+      },
+      {
+        "wait-for": ".modal.show form"
+      },
+      {
+        "wait": 1500
+      },
+      {
+        "click": ".modal.show .ftoggler a"
+      },
+      {
+        "wait": 800
+      },
+      {
+        "click": ".modal.show .modal-title"
+      }
+    ],
+    "viewport": "1440x1100",
+    "clip": ".modal.show .modal-content",
+    "pad": 0
+  },
+  {
+    "name": "accordion-display",
+    "user": "admin",
+    "theme": "boost",
+    "url": "/user/profile.php?id=1827908",
+    "caption": "The display renderer: each stored set as a collapsible accordion item, read-only, wherever the value is shown",
+    "camp": true,
+    "viewport": "1440x1010"
+  },
+  {
+    "name": "report-columns",
+    "user": "admin",
+    "theme": "boost",
+    "url": "/reportbuilder/view.php?id=28",
+    "caption": "The Report Builder entity: every set becomes a row and every column a report column, ready to filter",
+    "camp": true
+  }
+]
