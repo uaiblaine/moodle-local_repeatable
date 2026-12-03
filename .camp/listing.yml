@@ -1,0 +1,38 @@
+name: Repeatable sets engine
+summary: "The shared engine behind repeatable sets: a field value of any number of sets, each a row of typed columns."
+description: |
+  The shared engine of "repeatable sets": a field value made of any number of sets, each set a row
+  of typed columns (free text, dictionary codes, masked patterns). It is a library: it has no
+  pages, settings, capabilities, tables or tasks of its own, and does nothing on a site by itself.
+  Its widgets render inside the pages of the plugins that store repeatable values:
+  `profilefield_repeatable` (a user profile field) and `customfield_repeatable` (a custom field of
+  courses, cohorts, groups and other areas). Both declare this plugin as a dependency.
+
+  The engine owns the column schema and its validation, the stored payload and its caps, the SQL
+  that reads one column of a set on PostgreSQL and MySQL/MariaDB, the edit widget, the column
+  editor of a field's definition, the accordion or list display, the projection writer that keeps
+  per-set rows in step with the payloads, and the Report Builder entity over those rows.
+
+  **Requirements:** Moodle 5.3, PHP 8.3 or later; PostgreSQL 17+, MySQL 8.4+ or MariaDB 11.4+.
+  Optional: `local_dictionaries` for dictionary columns and `customfield_pattern` for pattern
+  columns; neither is a declared dependency.
+
+  **Data stored:** none. The engine has no database table, setting, preference, cache, file area,
+  event or scheduled task, and stores no personal data; the plugin that uses it keeps the values in
+  its own tables and handles privacy requests for them. **Capabilities and settings:** none.
+  **External services:** none.
+labels:
+  - fully-free
+links:
+  docs: https://github.com/uaiblaine/moodle-local_repeatable#readme
+  issues: https://github.com/uaiblaine/moodle-local_repeatable/issues
+  changelog: https://github.com/uaiblaine/moodle-local_repeatable/blob/MOODLE_503_STABLE/CHANGELOG.md
+screenshots:
+  - path: docs/screenshots/camp/01-edit-widget.png
+    caption: "The edit widget: a table with one row per set, typed columns, and add and remove controls"
+  - path: docs/screenshots/camp/02-column-editor.png
+    caption: "The column editor: an administrator defines each column's key, label and input type once for every set"
+  - path: docs/screenshots/camp/03-accordion-display.png
+    caption: "The display renderer: each stored set as a collapsible accordion item, read-only, wherever the value is shown"
+  - path: docs/screenshots/camp/04-report-columns.png
+    caption: "The Report Builder entity: every set becomes a row and every column a report column, ready to filter"
