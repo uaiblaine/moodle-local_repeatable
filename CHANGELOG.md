@@ -9,14 +9,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Changed
 
 - The edit widget's remove (trash) button no longer underlines on hover or keyboard focus, and core's dark mode no
-  longer underlines it at rest, in a page or a dialogue; it keeps its red ink (version `2026042006`).
+  longer underlines it at rest, in a page or a dialogue; it keeps its red ink (version `2026100502`).
 - Release zips and GitHub downloads now carry `lang/pt_br`, with every other language in the
   repository: many sites install straight from GitHub. The package for the Moodle plugins
   directory stays English-only and is built apart.
 
-## [v5.2-r2] - 2026-10-23
+## [v5.3-r2] - 2026-10-23
 
-Moodle 5.2 branch (`MOODLE_502_STABLE`, also `main`): version `2026042005`, release `v5.2-r2`.
+Moodle 5.3 branch (`MOODLE_503_STABLE`): version `2026100501`, release `v5.3-r2`.
 The plugins directory submission guidelines, applied as on the rest of the fleet.
 
 ### Fixed
@@ -45,10 +45,10 @@ The plugins directory submission guidelines, applied as on the rest of the fleet
   strings only, and the Brazilian Portuguese translation reaches sites through AMOS. It stays
   maintained in this repository.
 
-## [v5.2-r1] - 2026-10-14
+## [v5.3-r1] - 2026-10-14
 
-Moodle 5.2 branch (`MOODLE_502_STABLE`): version `2026042004`, release `v5.2-r1`,
-`MATURITY_STABLE`, `$plugin->supported = [502, 502]`, CI against core `MOODLE_502_STABLE`.
+Moodle 5.3 branch (`MOODLE_503_STABLE`): version `2026100500`, release `v5.3-r1`,
+`MATURITY_STABLE`, `$plugin->supported = [503, 503]`, CI against core `MOODLE_503_STABLE`.
 
 First release on the one-branch-per-Moodle-version layout and the first `MATURITY_STABLE` one:
 `MOODLE_405_STABLE` (`v4.5-r1`), `MOODLE_501_STABLE` (`v5.1-r1`), `MOODLE_502_STABLE` (`v5.2-r1`,
