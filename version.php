@@ -24,9 +24,9 @@
 
 defined('MOODLE_INTERNAL') || die();
 
-$plugin->version   = 2026042006;
-$plugin->requires  = 2026042000;
+$plugin->version   = 2026100502;
+$plugin->requires  = 2026100500;
 $plugin->component = 'local_repeatable';
 $plugin->maturity  = MATURITY_STABLE;
-$plugin->release   = 'v5.2-r2';
-$plugin->supported = [502, 502];
+$plugin->release   = 'v5.3-r2';
+$plugin->supported = [503, 503];
