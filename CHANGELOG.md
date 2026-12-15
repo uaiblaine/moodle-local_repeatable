@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Column labels, field names and dictionary names are plain text on a site that has switched off "Remove HTML tags
+  from all activity names" (`formatstringstriptags`), where `format_string()` returns HTML even with escaping off and
+  "R&D" was drawn as "R&amp;D". They are formatted by the new `local\plaintext` helper, held by a test that scans the
+  plugin. Nothing changes with the setting on. No database changes (version `2026100505`).
 - Column and filter titles in Report Builder carry a column label as plain text: HTML tags are left out, and the few
   characters that markup or template syntax gives a meaning to are shown as look-alikes (a straight double quote as a
   typographic one, for example). Stored labels are unchanged. No database changes (version `2026100504`).

@@ -1,2 +1,2 @@
 # The edit form's column heading is escaped by format_string() and again by the template.
-s~(format_string\(\$schema->label\(\$column\['key'\]\), true, \['context' => \$context), 'escape' => false\]~$1]~s;
+s~plaintext::format\((\$schema->label\(\$column\['key'\]\)), \$context\)~format_string($1, true, ['context' => \$context])~s;
