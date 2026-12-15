@@ -166,6 +166,29 @@ final class sets_renderer_test extends \advanced_testcase {
     }
 
     /**
+     * With formatstringstriptags off, both layouts still show the names as text, escaped once.
+     */
+    public function test_names_are_text_with_striptags_off(): void {
+        $this->resetAfterTest();
+        set_config('formatstringstriptags', 0);
+        \core\di::reset_container();
+        $schema = $this->schema(['role', 'Item R&D <b>x</b>']);
+        $payload = '{"@@ID#1":{"role":"first","item_r_d_b_x_b":"second"}}';
+
+        $plain = $this->render($schema, $payload, sets_renderer::LAYOUT_PLAIN, [], 'Field R&D <b>x</b>');
+        $accordion = $this->render($schema, $payload, sets_renderer::LAYOUT_ACCORDION, [], 'Field R&D <b>x</b>');
+
+        $this->assertSame(1, substr_count($plain, 'Item R&amp;D x'));
+        $this->assertSame(1, substr_count($accordion, 'Item R&amp;D x'));
+        $this->assertSame(1, substr_count($accordion, 'aria-label="Field R&amp;D x"'));
+        foreach ([$plain, $accordion] as $output) {
+            $this->assertStringNotContainsString('&amp;amp;', $output);
+            $this->assertStringNotContainsString('&lt;b', $output);
+            $this->assertStringNotContainsString('<b>', $output);
+        }
+    }
+
+    /**
      * The accordion shows no sync footer without a timestamp.
      */
     public function test_accordion_hides_sync_footer_without_timestamp(): void {

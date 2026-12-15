@@ -147,7 +147,7 @@ final class column_editor {
 
         $context = \core\context\system::instance();
         foreach ($lockedlabels as $key => $label) {
-            $lockedlabels[$key] = format_string($label, true, ['context' => $context, 'escape' => false]);
+            $lockedlabels[$key] = \local_repeatable\local\plaintext::format($label, $context);
         }
         $patternerrors = null;
         if ($patternavailable) {

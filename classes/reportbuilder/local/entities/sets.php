@@ -25,6 +25,7 @@ use core_reportbuilder\local\report\column;
 use core_reportbuilder\local\report\filter;
 use lang_string;
 use local_repeatable\local\bridge\pattern;
+use local_repeatable\local\plaintext;
 use local_repeatable\local\schema;
 use local_repeatable\local\sql;
 
@@ -130,10 +131,7 @@ abstract class sets extends base {
      * @return string
      */
     private function column_label(schema $schema, string $key): string {
-        return self::as_report_title(format_string($schema->label($key), true, [
-            'context' => \core\context\system::instance(),
-            'escape' => false,
-        ]));
+        return self::as_report_title(plaintext::format($schema->label($key), \core\context\system::instance()));
     }
 
     /**
