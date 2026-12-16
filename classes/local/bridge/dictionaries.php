@@ -78,7 +78,7 @@ final class dictionaries {
             $record = (array)$record;
             $domains[] = [
                 'shortname' => (string)($record['shortname'] ?? ''),
-                'name' => format_string((string)($record['name'] ?? ''), true, ['context' => $context, 'escape' => false]),
+                'name' => \local_repeatable\local\plaintext::format((string)($record['name'] ?? ''), $context),
                 'itemcount' => (int)($record['itemcount'] ?? 0),
                 'visibility' => (int)($record['visibility'] ?? 0),
                 'parentdomain' => isset($record['parentdomain']) ? (string)$record['parentdomain'] : null,

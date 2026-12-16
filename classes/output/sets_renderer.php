@@ -16,6 +16,7 @@
 
 namespace local_repeatable\output;
 
+use local_repeatable\local\plaintext;
 use local_repeatable\local\projection\projector;
 use local_repeatable\local\schema;
 
@@ -147,7 +148,7 @@ final class sets_renderer {
 
                 $parts[] = [
                     'hasseparator' => !empty($parts),
-                    'key' => format_string($schema->label($key), true, ['context' => $context, 'escape' => false]),
+                    'key' => plaintext::format($schema->label($key), $context),
                     'value' => $this->resolve_reference_display_value($key, $value),
                 ];
             }
@@ -259,10 +260,7 @@ final class sets_renderer {
         $rows = [];
         foreach ($keys as $key) {
             $rows[] = [
-                'label' => format_string($schema->label($key), true, [
-                    'context' => \core\context\system::instance(),
-                    'escape' => false,
-                ]),
+                'label' => plaintext::format($schema->label($key), \core\context\system::instance()),
                 'value' => $this->resolve_reference_display_value($key, (string)($values[$key] ?? '')),
             ];
         }
@@ -322,11 +320,7 @@ final class sets_renderer {
         }
 
         // The templates escape, so the plain spelling goes in.
-        $fieldname = format_string(
-            $this->fieldname,
-            true,
-            ['context' => \core\context\system::instance(), 'escape' => false]
-        );
+        $fieldname = plaintext::format($this->fieldname, \core\context\system::instance());
 
         return [
             'accordionid' => $accordionid,

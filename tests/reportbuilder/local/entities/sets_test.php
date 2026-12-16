@@ -269,6 +269,18 @@ final class sets_test extends \advanced_testcase {
     }
 
     /**
+     * A column title is plain text with formatstringstriptags off, as with it on.
+     */
+    public function test_a_column_title_is_plain_with_striptags_off(): void {
+        $schema = $this->schema([['key' => 'extra', 'label' => 'R&D']]);
+
+        set_config('formatstringstriptags', 0);
+        \core\di::reset_container();
+
+        $this->assertSame('R&D', $this->entity($schema, true)->get_column('extra')->get_title());
+    }
+
+    /**
      * Name filter options keep the raw code as key, escape the label core prints unescaped, and
      * list only the codes of this field.
      */

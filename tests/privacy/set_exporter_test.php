@@ -100,6 +100,21 @@ final class set_exporter_test extends \advanced_testcase {
     }
 
     /**
+     * With formatstringstriptags off, the exported column names are still plain text.
+     */
+    public function test_export_names_are_text_with_striptags_off(): void {
+        $this->resetAfterTest();
+        set_config('formatstringstriptags', 0);
+        \core\di::reset_container();
+        $schema = $this->schema([['key' => 'team', 'label' => 'R&D <b>team</b>']]);
+
+        $this->assertSame(
+            [$this->set(1) => ['R&D team' => 'Alice']],
+            set_exporter::export($schema, '{"@@ID#1":{"team":"Alice"}}')
+        );
+    }
+
+    /**
      * Export a pattern column: a CPF stored raw, then text the mask does not fit.
      *
      * @return array The exported sets.
