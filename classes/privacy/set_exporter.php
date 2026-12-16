@@ -58,7 +58,7 @@ final class set_exporter {
                 if (isset($legacy[$key])) {
                     $read[$legacy[$key]] = true;
                 }
-                $label = format_string($schema->label($key), true, ['context' => $context, 'escape' => false]);
+                $label = \local_repeatable\local\plaintext::format($schema->label($key), $context);
                 $value = self::export_value(\local_repeatable\local\payload::column_value($rawset, $key, $legacy[$key] ?? null));
                 $patternconfig = $schema->pattern_config($key);
                 if ($patternconfig !== null && trim($value) !== '') {

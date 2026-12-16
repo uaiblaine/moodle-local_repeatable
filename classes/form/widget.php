@@ -16,6 +16,7 @@
 
 namespace local_repeatable\form;
 
+use local_repeatable\local\plaintext;
 use local_repeatable\local\schema;
 
 /**
@@ -79,7 +80,7 @@ final class widget {
         $columns = $this->columns();
 
         return $OUTPUT->render_from_template('local_repeatable/edit_form', [
-            'fieldlabel' => format_string($fieldname, true, ['context' => $context, 'escape' => false]),
+            'fieldlabel' => plaintext::format($fieldname, $context),
             'labelid' => $ids['wrapperid'] . '-label',
             'errorid' => $ids['errorid'],
             'wrapperid' => $ids['wrapperid'],
@@ -105,10 +106,10 @@ final class widget {
         $schema = $this->schema;
         $columns = [];
         foreach ($schema->columns() as $column) {
-            // The template and the module escape: format_string() must hand them the plain spelling.
+            // The template and the module escape: they are handed the plain spelling.
             $entry = [
                 'key' => $column['key'],
-                'label' => format_string($schema->label($column['key']), true, ['context' => $context, 'escape' => false]),
+                'label' => plaintext::format($schema->label($column['key']), $context),
                 'mode' => $column['mode'],
                 'required' => !empty($column['required']),
             ];
@@ -205,10 +206,7 @@ final class widget {
         if ($hasparent) {
             $properties['parent'] = $parent;
             $properties['parentdomain'] = $domains[$parent];
-            $properties['parentlabel'] = format_string($this->schema->label($parent), true, [
-                'context' => \core\context\system::instance(),
-                'escape' => false,
-            ]);
+            $properties['parentlabel'] = plaintext::format($this->schema->label($parent), \core\context\system::instance());
         }
 
         return $properties;
@@ -266,7 +264,7 @@ final class widget {
         $labels = [];
         foreach ($codes as $domain => $list) {
             foreach (\local_dictionaries\resolver::resolve_bulk($domain, array_keys($list)) as $code => $label) {
-                $labels[$domain][(string)$code] = format_string($label, true, ['context' => $context, 'escape' => false]);
+                $labels[$domain][(string)$code] = plaintext::format($label, $context);
             }
         }
 
