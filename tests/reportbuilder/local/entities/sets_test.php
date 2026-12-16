@@ -415,6 +415,59 @@ final class sets_test extends \advanced_testcase {
     }
 
     /**
+     * Column titles and filter headers carry a column label as plain text.
+     *
+     * @dataProvider report_title_provider
+     * @param string $label The label as the schema stores it.
+     * @param string $expected The column label inside every title and header.
+     * @param bool $striptags The site's formatstringstriptags setting.
+     */
+    public function test_titles_carry_the_label_as_plain_text(string $label, string $expected, bool $striptags): void {
+        set_config('formatstringstriptags', (int)$striptags);
+        \core\di::reset_container();
+        $schema = schema::from_json($this->getDataGenerator()->get_plugin_generator('local_repeatable')->schema_json([
+            ['key' => 'free', 'label' => $label, 'title' => true],
+            ['key' => 'dict', 'label' => $label . '.', 'mode' => 'dictionary', 'domain' => 'diretorias'],
+        ]));
+        $entity = $this->entity($schema, true);
+        $titles = [
+            'free' => $expected,
+            'dict_name' => $expected . '. (name)',
+            'dict_code' => $expected . '. (code)',
+        ];
+
+        foreach ($titles as $identifier => $title) {
+            $this->assertSame($title, $entity->get_column($identifier)->get_title(), "Column {$identifier}");
+            $this->assertSame($title, $entity->get_filter($identifier)->get_header(), "Filter {$identifier}");
+        }
+    }
+
+    /**
+     * Labels, the title text each becomes, and the formatstringstriptags setting it is read under.
+     *
+     * @return array
+     */
+    public static function report_title_provider(): array {
+        $amp = "\u{FF06}";
+
+        return [
+            'ordinary label' => ['R&D > 5 [cm] {kg}', 'R&D > 5 [cm] {kg}', true],
+            'a double quote' => ['Size 5" wide', "Size 5\u{201D} wide", true],
+            'a less-than sign' => ['Under < 5', "Under \u{FF1C} 5", true],
+            'a tag' => ['<em>Kept</em> words', 'Kept words', false],
+            'a decimal reference' => ['Item &#49;', "Item {$amp}#49;", true],
+            'a hexadecimal reference' => ['Item &#x31;', "Item {$amp}#x31;", true],
+            'a named reference' => ['Caf&eacute;', "Caf{$amp}eacute;", true],
+            'a reference without its semicolon' => ['Rock &amp roll', "Rock {$amp}amp roll", true],
+            'doubled brackets' => ['[[draft]] name', "\u{FF3B}[draft]] name", true],
+            'doubled braces' => ['{{draft}} name', "\u{FF5B}{draft}} name", true],
+            'brackets joined by a tag' => ['[<b></b>[draft]', "\u{FF3B}[draft]", false],
+            'brackets joined by an ignorable character' => ["[\u{FFFE}[draft]", "\u{FF3B}[draft]", true],
+            'brackets joined by a control character' => ["[\u{0001}[draft]", "\u{FF3B}[draft]", true],
+        ];
+    }
+
+    /**
      * The schema of a pattern column holding a CPF stored raw.
      *
      * @return schema

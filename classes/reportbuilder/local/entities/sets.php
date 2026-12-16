@@ -123,17 +123,37 @@ abstract class sets extends base {
     }
 
     /**
-     * The plain column title of a key: its label through format_string(), which core escapes.
+     * The text of a key's column and filter titles: its label, filtered, for {@see self::as_report_title()}.
      *
      * @param schema $schema
      * @param string $key
      * @return string
      */
     private function column_label(schema $schema, string $key): string {
-        return format_string($schema->label($key), true, [
+        return self::as_report_title(format_string($schema->label($key), true, [
             'context' => \core\context\system::instance(),
             'escape' => false,
-        ]);
+        ]));
+    }
+
+    /**
+     * Reduce text to what reads the same wherever a column or filter title is shown.
+     *
+     * A title is plain text to its consumers, and there is no single escaped spelling that suits all of
+     * them, so the few sequences that markup or template syntax gives a meaning to are replaced by
+     * look-alikes. Tags and ignorable characters go first, since removing them can join such a sequence.
+     *
+     * @param string $text
+     * @return string
+     */
+    private static function as_report_title(string $text): string {
+        $text = preg_replace('/[\p{Cc}\x{FFFE}\x{FFFF}]/u', '', fix_utf8(strip_tags($text)));
+        $text = str_replace(['"', '<'], ["\u{201D}", "\u{FF1C}"], $text);
+        return preg_replace(
+            ['/&(?=#|[A-Za-z][A-Za-z0-9]*;|lt|gt|quot|amp|LT|GT|QUOT|AMP)/', '/\[(?=\[)/', '/\{(?=\{)/'],
+            ["\u{FF06}", "\u{FF3B}", "\u{FF5B}"],
+            $text
+        );
     }
 
     /**
