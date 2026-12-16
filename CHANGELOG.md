@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Fixed
+
+- Column and filter titles in Report Builder carry a column label as plain text: HTML tags are left out, and the few
+  characters that markup or template syntax gives a meaning to are shown as look-alikes (a straight double quote as a
+  typographic one, for example). Stored labels are unchanged. No database changes (version `2026100504`).
+
 ### Changed
 
 - The edit widget's remove (trash) button no longer underlines on hover or keyboard focus, and core's dark mode no
