@@ -66,10 +66,11 @@ final class validator_pattern_test extends \advanced_testcase {
     /**
      * The validator, with customfield_pattern counted as present.
      *
+     * @param string $storedpayload The owner's stored payload.
      * @return validator
      */
-    private function validator(): validator {
-        return new validator($this->schema, '', static fn(string $domain): bool => false, false, true);
+    private function validator(string $storedpayload = ''): validator {
+        return new validator($this->schema, $storedpayload, static fn(string $domain): bool => false, false, true);
     }
 
     /**
@@ -152,5 +153,47 @@ final class validator_pattern_test extends \advanced_testcase {
         $stored = $this->validator()->for_storage($payload);
 
         $this->assertSame(self::CPF_RAW, json_decode(payload::encode($stored), true)['@@ID#1']['cpf']);
+    }
+
+    /**
+     * A value handed back as the form was given it stays as stored when the present mask reads it as another one.
+     */
+    public function test_a_value_stored_under_an_earlier_mask_is_kept(): void {
+        $phone = ['mode' => 'pattern', 'pattern' => ['preset' => 'custom', 'mask' => '(99) 99999-9999']];
+        $this->schema = schema::from_json($this->getDataGenerator()->get_plugin_generator('local_repeatable')->schema_json([
+            ['key' => 'name', 'label' => 'Name', 'title' => true],
+            ['key' => 'phone', 'label' => 'Phone'] + $phone,
+            ['key' => 'other', 'label' => 'Other phone'] + $phone,
+        ]));
+        // Typed under the mask 0(99) 9999-9999, whose zero is a character of the mask.
+        $earlier = '0(62) 4502-2464';
+        $misread = '(06) 24502-2464';
+        $stored = $this->payload([['name' => 'A', 'phone' => '(62) 94502-2464'], ['name' => 'B', 'phone' => $earlier]]);
+        $validator = $this->validator($stored);
+        $edited = $validator->for_editing(payload::normalise($stored, $this->schema));
+        $this->assertSame($earlier, $edited['@@ID#2']['phone'], 'The form shows the value as it is stored');
+        $this->assertNull($validator->error($edited, false), 'The form accepts it');
+
+        // The first set was removed, which numbers the second one again, and its name was changed.
+        $submitted = payload::normalise($this->payload([['name' => 'C', 'phone' => $edited['@@ID#2']['phone']]]), $this->schema);
+        $this->assertSame($earlier, $validator->for_storage($submitted)['@@ID#1']['phone']);
+
+        // Controls: the same text is a typed value where nothing holds it, and in another column.
+        $this->assertSame($misread, $this->validator()->for_storage($submitted)['@@ID#1']['phone']);
+        $submitted = payload::normalise($this->payload([['other' => $earlier]]), $this->schema);
+        $this->assertSame($misread, $validator->for_storage($submitted)['@@ID#1']['other']);
+    }
+
+    /**
+     * A stored value the present settings read as it is takes their "Store as" when the form is saved.
+     */
+    public function test_a_stored_value_takes_the_present_store_format(): void {
+        // The column stores raw now: the masked value was stored before.
+        $stored = $this->payload([['cpf' => self::CPF]]);
+        $validator = $this->validator($stored);
+        $edited = $validator->for_editing(payload::normalise($stored, $this->schema));
+
+        $this->assertSame(self::CPF, $edited['@@ID#1']['cpf']);
+        $this->assertSame(self::CPF_RAW, $validator->for_storage($edited)['@@ID#1']['cpf']);
     }
 }
