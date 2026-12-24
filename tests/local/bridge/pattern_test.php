@@ -108,6 +108,25 @@ final class pattern_test extends \advanced_testcase {
     }
 
     /**
+     * A masked text may differ from the value in its separators alone, and has to separate wherever the value does.
+     *
+     * Asked of the rule itself: a customfield_pattern that has the same rule answers first, and the bridge never needs its own.
+     */
+    public function test_a_mask_may_add_separators_and_nothing_else(): void {
+        $keeps = new \ReflectionMethod(pattern::class, 'keeps_separators');
+        $read = static fn(string $value, string $masked): bool => $keeps->invoke(null, $value, $masked);
+
+        $this->assertTrue($read('62 94502-2464', '(62) 94502-2464'));
+        $this->assertTrue($read('abc-1234', 'ABC-1234'), 'The case is left out');
+        $this->assertTrue($read('62945022464', '+55 (62) 94502-2464'), 'Letters and digits alone fit any mask');
+        // The value separates where the mask has nothing.
+        $this->assertFalse($read('0(62) 4502-2464', '(06) 24502-2464'));
+        // Separated in the same places, but with digits the value does not have, or with others.
+        $this->assertFalse($read('12/34', '12/00 34'));
+        $this->assertFalse($read('2026/0123', '2027/0123'));
+    }
+
+    /**
      * The bridge asks for the configuration version the engine writes.
      */
     public function test_config_version_matches(): void {
