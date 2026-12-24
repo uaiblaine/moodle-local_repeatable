@@ -265,4 +265,36 @@ final class projection_test extends \advanced_testcase {
         $this->assertSame(1, (int)$DB->get_field(test_source::TABLE, 'timemodified', ['dataid' => $current]));
         $this->assertSame(0, projector::reproject_field($source, 99), 'A field without a schema is skipped.');
     }
+
+    /**
+     * A payload holding an escaped NUL leaves rows every database can read, and a row stored with one is repaired.
+     *
+     * PostgreSQL refuses the escape when the row is cast to jsonb, which would fail every report on the field.
+     */
+    public function test_an_escaped_nul_never_reaches_the_projection(): void {
+        global $DB;
+
+        $nul = chr(92) . 'u0000';
+        [$source, $dataid] = $this->source_with_payload('{"@@ID#1":{"name":"' . $nul . 'Alice","role":"Boss"}}');
+        // The row an earlier version wrote.
+        $DB->insert_record(test_source::TABLE, (object)[
+            'dataid' => $dataid,
+            'fieldid' => 7,
+            test_source::OWNER => 42,
+            'set_id' => 1,
+            'data' => '{"name":"' . $nul . 'Alice","role":"Boss"}',
+            'timecreated' => 1,
+            'timemodified' => 1,
+        ]);
+
+        $this->assertSame(1, projector::reproject_field($source, 7));
+
+        [$sql, $params] = \local_repeatable\local\sql::column_value($DB, 'data', $this->schema(), 'name', 'k', 'l');
+        $this->assertSame('Alice', $DB->get_field_sql(
+            "SELECT {$sql} FROM {" . test_source::TABLE . "} WHERE dataid = :dataid",
+            $params + ['dataid' => $dataid]
+        ));
+        // Control: the row is now the payload's projection, so a second run writes nothing.
+        $this->assertSame(0, projector::reproject_field($source, 7));
+    }
 }

@@ -89,17 +89,22 @@ final class sets_test extends \advanced_testcase {
     /**
      * An initialised entity over the temporary table, with the schema and availability given.
      *
-     * The subclass answers dictionary lookups from the map passed in, as the companion would.
+     * The subclass answers dictionary lookups from the map passed in, as the companion would. The
+     * label memo outlives an entity, so an entity made for another user shows what the memo may leak.
      *
      * @param schema $schema
      * @param bool $available What the adapter decides for the current user.
      * @param array $labels Label by "domain|code".
+     * @param bool $canread Whether the current user may read every dictionary, as the adapter decides.
      * @return sets
      */
-    private function entity(schema $schema, bool $available, array $labels = []): sets {
+    private function entity(schema $schema, bool $available, array $labels = [], bool $canread = true): sets {
         $entity = new class (test_source::TABLE, self::FIELDID, $schema, $available) extends sets {
             /** @var array Label by "domain|code", answered by lookup_label(). */
             public static array $labels = [];
+
+            /** @var bool Whether the current user may read every dictionary. */
+            public bool $canread = true;
 
             /** @var schema The schema the adapter reads. */
             private schema $fixtureschema;
@@ -140,6 +145,16 @@ final class sets_test extends \advanced_testcase {
             }
 
             /**
+             * The fixture reading right.
+             *
+             * @param string $domain
+             * @return bool
+             */
+            protected function can_read_domain(string $domain): bool {
+                return $this->canread;
+            }
+
+            /**
              * The fixture label of a code.
              *
              * @param string $domain
@@ -149,8 +164,24 @@ final class sets_test extends \advanced_testcase {
             protected static function lookup_label(string $domain, string $code): ?string {
                 return self::$labels[$domain . '|' . $code] ?? null;
             }
+
+            /**
+             * The fixture labels of many codes.
+             *
+             * @param string $domain
+             * @param array $codes
+             * @return array
+             */
+            protected static function lookup_labels(string $domain, array $codes): array {
+                $labels = [];
+                foreach ($codes as $code) {
+                    $labels[$code] = self::lookup_label($domain, (string)$code);
+                }
+                return $labels;
+            }
         };
         $entity::$labels = $labels;
+        $entity->canread = $canread;
         $entity->set_entity_name('sets');
         $entity->initialise();
 
@@ -253,7 +284,7 @@ final class sets_test extends \advanced_testcase {
      * Value, code and resolved-name columns escape stored text and resolved labels.
      */
     public function test_value_columns_escape_stored_text(): void {
-        $entity = $this->entity($this->schema(), true, ['diretorias|16' => '<b>Centro</b>']);
+        $entity = $this->entity($this->schema(), true, ['diretorias|16' => 'R&D < 5']);
         $img = '<img src=x onerror=alert(1)>';
 
         $name = $entity->get_column('diretoria_name');
@@ -261,7 +292,7 @@ final class sets_test extends \advanced_testcase {
         $value = $entity->get_column('escola');
 
         $this->assertSame('&lt;img src=x onerror=alert(1)&gt;', $this->format($name, $img), 'Name column, unresolved code');
-        $this->assertSame('&lt;b&gt;Centro&lt;/b&gt;', $this->format($name, '16'), 'Name column, resolved label');
+        $this->assertSame('R&amp;D &lt; 5', $this->format($name, '16'), 'Name column, resolved label');
         $this->assertSame('&lt;img src=x onerror=alert(1)&gt;', $this->format($code, $img), 'Code column');
         $this->assertSame('&lt;i&gt;45&lt;/i&gt;', $this->format($value, '<i>45</i>'), 'Value column');
         // Control: plain text passes through unchanged.
@@ -516,5 +547,80 @@ final class sets_test extends \advanced_testcase {
 
         $this->assertSame('52998224725', $this->format($column, '52998224725'));
         $this->assertSame('&lt;b&gt;1&lt;/b&gt;', $this->format($column, '<b>1</b>'));
+    }
+
+    /**
+     * An any-code column names a code only for a user who may read its dictionary, decided per user and not per label memo.
+     *
+     * Cron sends the scheduled reports of several users in one process.
+     */
+    public function test_an_any_code_column_names_only_what_the_user_may_read(): void {
+        $schema = $this->schema([['key' => 'sede', 'label' => 'Sede', 'mode' => 'dictionary_open', 'domain' => 'sedes']]);
+        $this->store_set(self::FIELDID, ['diretoria' => '16', 'escola' => '1', 'sede' => '9']);
+        $probe = function (bool $canread) use ($schema): array {
+            $entity = $this->entity($schema, true, ['diretorias|16' => 'Centro', 'sedes|9' => 'Secret'], $canread);
+            return [
+                $this->format($entity->get_column('sede_name'), '9'),
+                $entity->get_filter('sede_name')->get_options(),
+                $this->format($entity->get_column('diretoria_name'), '16'),
+                $entity->get_filter('diretoria_name')->get_options(),
+            ];
+        };
+
+        $reader = ['Secret', [9 => 'Secret'], 'Centro', [16 => 'Centro']];
+        // The codes-only column names its code for everybody.
+        $others = ['9', [9 => '9'], 'Centro', [16 => 'Centro']];
+        $this->assertSame($reader, $probe(true));
+        $this->assertSame($others, $probe(false));
+        $this->assertSame($reader, $probe(true));
+    }
+
+    /**
+     * An adapter that does not answer who may read a dictionary shows the codes of an any-code column.
+     */
+    public function test_an_adapter_without_a_reading_decision_shows_codes(): void {
+        $this->assertFalse((new \ReflectionMethod(sets::class, 'can_read_domain'))->invoke(
+            new class (test_source::TABLE, self::FIELDID) extends sets {
+                /**
+                 * Unused here.
+                 *
+                 * @return schema
+                 */
+                protected function get_schema(): schema {
+                    return schema::from_columns([]);
+                }
+
+                /**
+                 * Unused here.
+                 *
+                 * @return bool
+                 */
+                protected function is_available(): bool {
+                    return true;
+                }
+            },
+            'sedes'
+        ));
+    }
+
+    /**
+     * A resolved name is filtered for the reader's language, in the column and in the filter options.
+     */
+    public function test_resolved_names_follow_the_readers_language(): void {
+        global $SESSION;
+
+        filter_set_global_state('multilang', TEXTFILTER_ON);
+        filter_set_applies_to_strings('multilang', true);
+        $label = '<span lang="en" class="multilang">Portuguese</span><span lang="pt_br" class="multilang">Português</span>';
+        $this->store_set(self::FIELDID, ['diretoria' => '16', 'escola' => '1']);
+
+        // The same process, as a cron run that sends reports to users of two languages.
+        foreach (['en' => 'Portuguese', 'pt_br' => 'Português'] as $language => $expected) {
+            // Not force_current_language(), which ignores a language whose pack the test site lacks.
+            $SESSION->forcelang = $language;
+            $entity = $this->entity($this->schema(), true, ['diretorias|16' => $label]);
+            $this->assertSame($expected, $this->format($entity->get_column('diretoria_name'), '16'), $language);
+            $this->assertSame([16 => $expected], $entity->get_filter('diretoria_name')->get_options(), $language);
+        }
     }
 }

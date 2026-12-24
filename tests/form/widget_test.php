@@ -287,7 +287,17 @@ final class widget_test extends \advanced_testcase {
             'cities' => ['3550308' => 'São Paulo'],
         ], (new widget($schema, $canread, true, true))->labels($submitted, $stored));
 
+        // Nor does storing a guessed code in the any-code column earn its name: anybody may store one there.
+        $guess = json_encode(['@@ID#1' => ['othercity' => '3304557']]);
+        $guessed = (new validator($schema, $guess, $canread, true, true))->stored_codes();
+        $this->assertArrayHasKey('othercity', $guessed);
+        $this->assertSame([], (new widget($schema, $canread, true, true))->labels($guess, $guessed));
+
         // Control: a user who may read the dictionary gets every label.
+        $this->assertSame(
+            ['cities' => ['3304557' => 'Rio']],
+            (new widget($schema, static fn(string $domain): bool => true, true, true))->labels($guess, $guessed)
+        );
         $labels = (new widget($schema, static fn(string $domain): bool => true, true, true))
             ->labels(json_encode(['@@ID#1' => ['state' => 'RJ', 'city' => '3304557']]), $stored);
         $this->assertSame('Rio', $labels['cities']['3304557']);
@@ -345,5 +355,34 @@ final class widget_test extends \advanced_testcase {
         $this->assertArrayNotHasKey('inputattributes', $columns['cpf']);
         $this->assertStringNotContainsString("require(['customfield_pattern/mask']", $this->amd_code());
         $this->assertStringContainsString('local_repeatable/repeatable', $this->amd_code());
+    }
+
+    /**
+     * A required field's label says so, in the words the required columns use; an optional field's does not.
+     */
+    public function test_a_required_field_is_marked_beside_its_name(): void {
+        $this->resetAfterTest();
+        $label = function (bool ...$required): string {
+            $html = $this->widget(['Notes'])->render('Languages', self::IDS, ...$required);
+            $pattern = '~<label id="' . self::IDS['wrapperid'] . '-label"[^>]*>(.*?)</label>~s';
+            $this->assertSame(1, preg_match($pattern, $html, $found));
+            return $found[1];
+        };
+
+        $marked = $label(true);
+        $this->assertStringStartsWith('Languages', $marked);
+        $this->assertStringContainsString('class="local-repeatable-required" title="' . get_string('required') . '"', $marked);
+        $this->assertSame('Languages', $label(false));
+        $this->assertSame('Languages', $label(), 'An adapter that says nothing');
+    }
+
+    /**
+     * The module names each set's remove button after the set.
+     */
+    public function test_the_module_gets_a_name_for_each_remove_button(): void {
+        $strings = $this->widget(['Notes'])->js_config(self::IDS, false)['strings'];
+
+        $this->assertSame('Remove set {no}', $strings['removeset']);
+        $this->assertSame('Set {no}', $strings['repeatableset']);
     }
 }

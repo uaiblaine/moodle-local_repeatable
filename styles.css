@@ -161,7 +161,7 @@
 }
 
 .local-repeatable-sync {
-    color: var(--pfr-text-dim);
+    color: var(--pfr-text-muted);
     font-size: 12px;
     margin: 12px 0 0;
     text-align: right;
@@ -228,6 +228,60 @@
     color: var(--bs-danger, var(--danger, #ca3120));
     margin-left: 2px;
     text-decoration: none;
+}
+
+/*
+ * The label of each input in the edit widget's table. On a wide screen the column heads name the inputs and the labels are
+ * for screen readers. On a narrow one a set of several columns is wider than the page, so the table stacks: the heads go,
+ * and each set is a block of labelled inputs, one under the other. The hiding is the plugin's own, not core's accesshide,
+ * whose declarations are all !important.
+ */
+.local-repeatable-set .local-repeatable-cell-label {
+    display: block;
+    font-weight: 600;
+    margin-bottom: 4px;
+}
+
+@media (min-width: 768px) {
+    .local-repeatable-set .local-repeatable-cell-label {
+        border: 0;
+        clip-path: inset(50%);
+        height: 1px;
+        margin: -1px;
+        overflow: hidden;
+        padding: 0;
+        position: absolute;
+        white-space: nowrap;
+        width: 1px;
+    }
+}
+
+@media (max-width: 767.98px) {
+    .local-repeatable-table-wrapper table,
+    .local-repeatable-table-wrapper tbody,
+    .local-repeatable-table-wrapper tr,
+    .local-repeatable-table-wrapper th,
+    .local-repeatable-table-wrapper td {
+        display: block;
+    }
+
+    .local-repeatable-table-wrapper thead {
+        display: none;
+    }
+
+    .local-repeatable-table-wrapper .local-repeatable-set > * {
+        border-bottom: 0;
+    }
+
+    .local-repeatable-table-wrapper .local-repeatable-set + .local-repeatable-set {
+        border-top: 1px solid var(--bs-border-color, #dee2e6);
+    }
+
+    .local-repeatable-set .local-repeatable-cell-label.is-required::after {
+        color: var(--bs-danger, var(--danger, #ca3120));
+        content: '*';
+        margin-left: 2px;
+    }
 }
 
 /*

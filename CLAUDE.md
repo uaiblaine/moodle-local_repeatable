@@ -137,14 +137,27 @@ rely on engine DB state (there is none) — only on engine classes, which autolo
 ### UI
 
 - The widget, column editor and renderer take every decision as an argument (can-read closure,
-  stored codes, lookup and pattern availability, locked keys, the sync-rows callable): the adapter
-  owns the profile, course or other context. `amd/build/**` ships with `amd/src/**` and a version
+  stored codes, lookup and pattern availability, locked keys, required, the sync-rows callable): the adapter
+  owns the profile, course or other context. An argument left out is the refusing answer (no domain readable). `amd/build/**` ships with `amd/src/**` and a version
   bump; run `mdl grunt m502 local/repeatable` after every `amd/src` edit.
 - `sets_renderer` dates a set through `projector::canonical_set()`, the string the projector compares
   rows by: a second copy would let the two drift and a set lose its sync time.
 - Stylesheet rules sit under `local-repeatable-*` classes only, never a bare Bootstrap class, and
   use no Bootstrap 5 utility (`tests/bootstrap_compat_test.php` enforces it): the UI renders inside
   core pages on 4.5 and 5.x where the plugin owns no ancestor to gate on.
+
+- **A code's name is shown through `schema::may_show_name($key, $canread)` only**, asked by all five places that
+  resolve one (renderer, name column, name-filter options, `widget::labels()`, customfield's `summary`): a
+  codes-only column names its codes to every viewer, an any-code column only to one who may read the dictionary,
+  because anybody may store a guessed code there. Decide it outside every memo and format the label
+  (`dictionaries::shown_label()`) per language: cron renders scheduled reports of several users in one process.
+- The widget writes the hidden input on the form's native submit AND on `core_form/events`
+  `formSubmittedByJavascript`: `core_form/modalform` submits through jQuery, which no native listener hears.
+- In the column editor a column's `parent` is the parent's object, never its key: keys change, and collide, while typed.
+  `toDocument()` writes the key.
+- The edit table stacks below 768px instead of scrolling: a scroll container would capture the sticky head and leave core's
+  absolutely positioned suggestion list behind. The cell labels use the plugin's own hiding class, because every
+  declaration of core's `accesshide` is `!important`.
 
 ### Schema and payloads
 
@@ -157,7 +170,8 @@ rely on engine DB state (there is none) — only on engine classes, which autolo
   re-keyed form: `payload::normalise()` and `sql::column_value()` (COALESCE) read either shape, and a
   JSON null under a key counts as absent in both. Any new reader goes through these two.
 - `payload::normalise()` truncates silently (`MAX_SETS`, `MAX_VALUE_LENGTH`): a caller that must
-  reject excess checks the raw JSON first.
+  reject excess checks the raw JSON first. It also drops NUL: PostgreSQL's `::jsonb` refuses `\u0000`, and one row
+  holding it fails every report on the field.
 - `sql::subitem_value()` has forms for PostgreSQL and MySQL/MariaDB only: a Report Builder source
   built on it limits itself to those families.
 

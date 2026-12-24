@@ -27,6 +27,7 @@
  */
 
 import Autocomplete from 'core/form-autocomplete';
+import {eventTypes as formEventTypes} from 'core_form/events';
 import {escapeHtml, newCodeHtml} from 'local_repeatable/markup';
 
 /** Transport module of the enhanced selects, loaded by core only when one is enhanced (the companion is installed). */
@@ -48,7 +49,7 @@ const SELECTORS = {
 let selectcounter = 0;
 
 /**
- * Replace {no} placeholder in set title template.
+ * Replace the {no} placeholder of a set's title or of its remove button's name.
  *
  * @param {String} template
  * @param {Number} index
@@ -120,11 +121,10 @@ const createControl = (column, readonly) => {
  * Build one empty set row node to be used as cloning template.
  *
  * @param {Array} columns Objects with key, label and required, plus the dictionary properties.
- * @param {Object} strings
  * @param {Boolean} readonly
  * @returns {HTMLElement}
  */
-const createSetTemplate = (columns, strings, readonly) => {
+const createSetTemplate = (columns, readonly) => {
     const row = document.createElement('tr');
     row.dataset.region = 'set';
     row.className = 'local-repeatable-set';
@@ -144,7 +144,7 @@ const createSetTemplate = (columns, strings, readonly) => {
         cell.className = 'align-middle';
 
         const label = document.createElement('label');
-        label.className = 'accesshide';
+        label.className = 'local-repeatable-cell-label' + (column.required ? ' is-required' : '');
         label.dataset.region = 'subitem-label';
         label.textContent = column.label;
 
@@ -160,8 +160,6 @@ const createSetTemplate = (columns, strings, readonly) => {
     removebutton.type = 'button';
     removebutton.className = 'btn btn-link text-danger p-0';
     removebutton.dataset.action = 'removeset';
-    removebutton.setAttribute('aria-label', strings.removeset);
-    removebutton.setAttribute('title', strings.removeset);
 
     const icon = document.createElement('i');
     icon.className = 'icon fa fa-trash fa-fw';
@@ -179,18 +177,25 @@ const createSetTemplate = (columns, strings, readonly) => {
  *
  * @param {HTMLElement} wrapper
  * @param {String} hiddenid
- * @param {String} titletemplate
+ * @param {Object} strings
  */
-const updateSetMetadata = (wrapper, hiddenid, titletemplate) => {
+const updateSetMetadata = (wrapper, hiddenid, strings) => {
     const sets = Array.from(wrapper.querySelectorAll(SELECTORS.set));
 
     sets.forEach((set, setindex) => {
         const number = setindex + 1;
         const title = set.querySelector(SELECTORS.setTitle);
-        const renderedtitle = renderSetTitle(titletemplate, number);
+        const renderedtitle = renderSetTitle(strings.repeatableset, number);
 
         if (title) {
             title.textContent = renderedtitle;
+        }
+
+        const removebutton = set.querySelector(SELECTORS.removeSet);
+        if (removebutton) {
+            const name = renderSetTitle(strings.removeset, number);
+            removebutton.setAttribute('aria-label', name);
+            removebutton.setAttribute('title', name);
         }
 
         const inputs = Array.from(set.querySelectorAll(SELECTORS.input));
@@ -429,7 +434,7 @@ const ensureOneEmptySet = (wrapper, template, hiddenid, strings) => {
     if (!container.querySelector(SELECTORS.set)) {
         const set = cloneSetFromTemplate(template);
         container.appendChild(set);
-        updateSetMetadata(wrapper, hiddenid, strings.repeatableset);
+        updateSetMetadata(wrapper, hiddenid, strings);
         enhanceSet(set, strings);
     }
 };
@@ -453,6 +458,23 @@ const removeSet = (set) => {
     Array.from(set.querySelectorAll('[data-region="subitem-label"], [data-region="set-title"]')).forEach((node) => {
         node.textContent = '';
     });
+};
+
+/**
+ * The control that takes the focus once a set is removed with its button.
+ *
+ * The next set's remove button, or the previous set's, so that sets can be removed one after another; their names say
+ * which set comes next. Without another set, the button that adds one.
+ *
+ * @param {HTMLElement} wrapper
+ * @param {HTMLElement} set The set, before it is removed.
+ * @returns {HTMLElement|null}
+ */
+const focusAfterRemoval = (wrapper, set) => {
+    const sets = Array.from(wrapper.querySelectorAll(SELECTORS.set));
+    const index = sets.indexOf(set);
+    const neighbour = sets[index + 1] || sets[index - 1];
+    return neighbour ? neighbour.querySelector(SELECTORS.removeSet) : wrapper.querySelector(SELECTORS.addSet);
 };
 
 /**
@@ -567,7 +589,8 @@ const readLabels = (hidden) => {
  * Initialise repeatable field UI.
  *
  * Reads the payload from the hidden input once and writes it back from the widget when the form is
- * submitted, dropping sets with no value. Safe to call once per field on a form holding several.
+ * submitted, by the browser or by core_form/modalform, dropping sets with no value. Safe to call once per
+ * field on a form holding several.
  * The columns come from the wrapper's data-columns attribute (profile_field_repeatable::edit_field_add()).
  *
  * @param {Object} config From profile_field_repeatable::edit_after_data(): wrapperid, hiddenid, readonly, strings.
@@ -597,7 +620,7 @@ export const init = (config) => {
     const given = config.strings || {};
     const strings = {
         addnewset: given.addnewset || 'Add new set',
-        removeset: given.removeset || 'Remove set',
+        removeset: given.removeset || 'Remove set {no}',
         repeatableset: given.repeatableset || 'Set {no}',
         newcode: given.newcode || '',
         searchplaceholder: given.searchplaceholder || '',
@@ -606,7 +629,7 @@ export const init = (config) => {
     const columns = readColumns(wrapper);
     const keys = columns.map((column) => column.key);
     const labels = readLabels(hidden);
-    const settemplate = createSetTemplate(columns, strings, readonly);
+    const settemplate = createSetTemplate(columns, readonly);
 
     const existingsets = parsePayloadToSetList(hidden.value, keys);
     if (existingsets.length) {
@@ -617,7 +640,7 @@ export const init = (config) => {
         setscontainer.appendChild(cloneSetFromTemplate(settemplate));
     }
 
-    updateSetMetadata(wrapper, config.hiddenid, strings.repeatableset);
+    updateSetMetadata(wrapper, config.hiddenid, strings);
 
     if (readonly) {
         applyReadonlyState(wrapper);
@@ -633,7 +656,7 @@ export const init = (config) => {
             event.preventDefault();
             const set = cloneSetFromTemplate(settemplate);
             setscontainer.appendChild(set);
-            updateSetMetadata(wrapper, config.hiddenid, strings.repeatableset);
+            updateSetMetadata(wrapper, config.hiddenid, strings);
             enhanceSet(set, strings);
             return;
         }
@@ -643,9 +666,11 @@ export const init = (config) => {
             event.preventDefault();
             const set = removebutton.closest(SELECTORS.set);
             if (set) {
+                const focus = focusAfterRemoval(wrapper, set);
                 removeSet(set);
                 ensureOneEmptySet(wrapper, settemplate, config.hiddenid, strings);
-                updateSetMetadata(wrapper, config.hiddenid, strings.repeatableset);
+                updateSetMetadata(wrapper, config.hiddenid, strings);
+                focus?.focus();
             }
         }
     });
@@ -664,10 +689,14 @@ export const init = (config) => {
 
     const form = hidden.closest('form');
     if (form) {
-        form.addEventListener('submit', () => {
+        const write = () => {
             const payload = buildPayloadFromDom(wrapper, keys);
             hidden.value = Object.keys(payload).length ? JSON.stringify(payload) : '{}';
-        });
+        };
+        form.addEventListener('submit', write);
+        // In a dialogue core_form/modalform sends the form: its Save button raises a jQuery submit, which no native listener
+        // hears, and this event just before it reads the form.
+        form.addEventListener(formEventTypes.formSubmittedByJavascript, write);
     }
 
     wrapper.dataset.repeatableInitialised = '1';

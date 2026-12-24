@@ -105,6 +105,36 @@ final class dictionaries {
     }
 
     /**
+     * Whether the current user may read a domain, as the companion's search service decides.
+     *
+     * For the adapters, whose decision it is ({@see \local_repeatable\local\schema::may_show_name()}): the engine
+     * takes it as an argument and never asks here itself.
+     *
+     * @param string $domain
+     * @return bool False for every domain without the companion's lookup-era API.
+     */
+    public static function can_read(string $domain): bool {
+        return self::lookup_available() && \local_dictionaries\api::can_read($domain);
+    }
+
+    /**
+     * A resolved label as it is shown: its multilang and other string filters applied, plain text the caller escapes.
+     *
+     * The companion's resolver returns the label as stored. The result is in the current language, so a memo keeps
+     * the stored label, or the language in its key.
+     *
+     * @param mixed $label What the resolver answered: the stored label, or null.
+     * @return string|null Null when there is no label, or nothing of it to show.
+     */
+    public static function shown_label($label): ?string {
+        if (!is_string($label) || trim($label) === '') {
+            return null;
+        }
+        $shown = \local_repeatable\local\plaintext::format($label, \core\context\system::instance());
+        return trim($shown) === '' ? null : $shown;
+    }
+
+    /**
      * Fold a code for comparison: trimmed, accents removed, lower case.
      *
      * Mirrors the companion's code key (\local_dictionaries\local\keys::code_key(), internal to
