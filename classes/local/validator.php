@@ -132,13 +132,45 @@ final class validator {
      *
      * Pattern values are stored as customfield_pattern stores them (fitted into the mask, masked
      * or raw per the column's "Store as"), also when a web service or CSV upload skips the
-     * validation; a value that does not fit is stored trimmed, as typed.
+     * validation; a value that does not fit is stored trimmed, as typed. A stored value handed back
+     * untouched is never turned into another one ({@see self::values_to_keep()}).
      *
      * @param array $payload Normalised payload.
      * @return array
      */
     public function for_storage(array $payload): array {
-        return $this->map_pattern_values($payload, [pattern::class, 'normalise']);
+        $keep = $this->values_to_keep();
+        return $this->map_pattern_values(
+            $payload,
+            static fn(array $config, string $value, string $key): string =>
+                $keep[$key][trim($value)] ?? pattern::normalise($config, $value)
+        );
+    }
+
+    /**
+     * The stored pattern values the present configuration would turn into another value.
+     *
+     * A value stored under an earlier mask, one with a digit or a letter of its own for example, can fit the present
+     * mask with its characters in other places. Values are looked up by column whatever their set, because removing a
+     * set numbers the ones after it again. A stored value that reads the same once normalised is left out, so it still
+     * takes the present "Store as" on the next save.
+     *
+     * @return array Key => [value as stored, or as the form shows it => value as stored].
+     */
+    private function values_to_keep(): array {
+        $keep = [];
+        $this->map_pattern_values(
+            payload::normalise($this->storedpayload, $this->schema),
+            static function (array $config, string $stored, string $key) use (&$keep): string {
+                $shown = pattern::format($config, $stored);
+                if (pattern::format($config, pattern::normalise($config, $stored)) !== $shown) {
+                    $keep[$key][trim($stored)] = $stored;
+                    $keep[$key][trim($shown)] ??= $stored;
+                }
+                return $stored;
+            }
+        );
+        return $keep;
     }
 
     /**
@@ -168,7 +200,7 @@ final class validator {
      * Apply a function of the customfield_pattern API to every pattern value of a payload.
      *
      * @param array $payload Normalised payload.
-     * @param callable $function fn(array $config, string $value): string.
+     * @param callable $function fn(array $config, string $value, string $key): string.
      * @return array The payload with each non-empty pattern value replaced; unchanged without
      *               the plugin or without pattern columns.
      */
@@ -192,7 +224,7 @@ final class validator {
             foreach ($configs as $key => $config) {
                 $value = (string)($set[$key] ?? '');
                 if (trim($value) !== '') {
-                    $payload[$setkey][$key] = $function($config, $value);
+                    $payload[$setkey][$key] = $function($config, $value, $key);
                 }
             }
         }
