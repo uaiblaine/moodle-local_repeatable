@@ -135,6 +135,15 @@ const isDictionary = (mode) => mode === 'dictionary' || mode === 'dictionary_ope
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 
 /**
+ * The columns that may be the parent of the column at an index: the earlier dictionary columns, so a set is filled parent first.
+ *
+ * @param {Array} columns
+ * @param {Number} index
+ * @returns {Array} The candidates.
+ */
+const parentCandidates = (columns, index) => columns.slice(0, index).filter((candidate) => isDictionary(candidate.mode));
+
+/**
  * The schema document of the editor state, in the property order the server writes.
  *
  * @param {Array} columns
@@ -147,7 +156,7 @@ const toDocument = (columns) => ({
         if (isDictionary(column.mode)) {
             out.domain = column.domain || '';
             if (column.parent) {
-                out.parent = column.parent;
+                out.parent = column.parent.key;
             }
         }
         if (column.mode === 'pattern' && column.pattern) {
@@ -165,6 +174,9 @@ const toDocument = (columns) => ({
 /**
  * Read the columns of the textarea.
  *
+ * A column holds its parent as the parent's own object, not as its key: the key follows the parent's name while it is
+ * typed, and may for a moment equal another column's.
+ *
  * @param {String} json
  * @returns {Array|null} Null when the text is neither empty nor a version 2 schema.
  */
@@ -177,12 +189,13 @@ const parseColumns = (json) => {
         if (!document || document.version !== 2 || !Array.isArray(document.columns)) {
             return null;
         }
-        return document.columns.filter((column) => column && typeof column === 'object').map((column) => ({
+        const given = document.columns.filter((column) => column && typeof column === 'object');
+        const columns = given.map((column) => ({
             key: String(column.key ?? ''),
             label: String(column.label ?? ''),
             mode: String(column.mode || 'free'),
             domain: String(column.domain ?? ''),
-            parent: String(column.parent ?? ''),
+            parent: null,
             pattern: column.pattern ?? null,
             storedpattern: column.mode === 'pattern',
             title: !!column.title,
@@ -190,6 +203,11 @@ const parseColumns = (json) => {
             required: !!column.required,
             stored: true,
         }));
+        columns.forEach((column, index) => {
+            column.parent = parentCandidates(columns, index)
+                .find((candidate) => candidate.key === given[index].parent) ?? null;
+        });
+        return columns;
     } catch (_e) {
         return null;
     }
@@ -265,6 +283,7 @@ class Editor {
         if (feedback && feedback.id) {
             this.root.setAttribute('aria-describedby', feedback.id);
         }
+        this.labelledBy(textarea.labels?.[0]);
         textarea.before(this.root);
         textarea.hidden = true;
 
@@ -274,6 +293,25 @@ class Editor {
         textarea.form?.addEventListener('submit', () => this.write());
 
         this.render();
+    }
+
+    /**
+     * Give the editor the name of the textarea it stands for.
+     *
+     * The label names the textarea, which is hidden: a click on it goes to the editor's first control instead.
+     *
+     * @param {HTMLLabelElement|undefined} label
+     */
+    labelledBy(label) {
+        if (!label) {
+            return;
+        }
+        label.id = label.id || `${this.uid}_label`;
+        this.root.setAttribute('aria-labelledby', label.id);
+        label.addEventListener('click', (event) => {
+            event.preventDefault();
+            this.root.querySelector('button:not([disabled])')?.focus();
+        });
     }
 
     /**
@@ -307,9 +345,9 @@ class Editor {
     /**
      * Rebuild the editor from the state and write the schema.
      *
-     * @param {String|null} focus Selector, inside the editor, of the control to focus afterwards.
+     * @param {...String} focus Selectors, inside the editor, of the control to focus afterwards: the first that finds one.
      */
-    render(focus = null) {
+    render(...focus) {
         this.write();
         const nodes = [];
         if (this.users > 0) {
@@ -331,9 +369,7 @@ class Editor {
         ]));
 
         this.root.replaceChildren(...nodes);
-        if (focus) {
-            this.root.querySelector(focus)?.focus();
-        }
+        focus.map((selector) => this.root.querySelector(selector)).find((control) => control)?.focus();
     }
 
     /**
@@ -647,10 +683,12 @@ class Editor {
             });
         }
 
-        // Only an earlier dictionary column can be a parent, so a set is filled parent first.
+        // By position: two columns may share a key while one is being typed.
         const parents = [make('option', {value: ''}, [this.str('parentnone')])];
-        this.columns.slice(0, index).filter((candidate) => isDictionary(candidate.mode)).forEach((candidate) => {
-            parents.push(make('option', {value: candidate.key, selected: candidate.key === column.parent}, [candidate.label]));
+        parentCandidates(this.columns, index).forEach((candidate) => {
+            parents.push(make('option', {
+                value: String(this.columns.indexOf(candidate)), selected: candidate === column.parent,
+            }, [candidate.label]));
         });
         const parentcontrol = make('select', {
             className: 'form-control', id: id('parent'), dataset: {field: 'parent', index: String(index)},
@@ -686,11 +724,10 @@ class Editor {
             return null;
         }
         const domain = this.domains.find((candidate) => candidate.shortname === column.domain);
-        const parent = this.columns.find((candidate) => candidate.key === column.parent);
-        if (!domain || !domain.parentdomain || !parent || !isDictionary(parent.mode)) {
+        if (!domain || !domain.parentdomain) {
             return null;
         }
-        return parent.domain === domain.parentdomain ? null : domain.parentdomain;
+        return column.parent.domain === domain.parentdomain ? null : domain.parentdomain;
     }
 
     /**
@@ -739,7 +776,7 @@ class Editor {
         if (action === 'add' && this.columns.length < LIMITS.columns) {
             const label = this.str('newcolumn', this.columns.length + 1);
             this.columns.push({
-                key: generateKey(label, takenBy(this.columns, -1)), label, mode: 'free', domain: '', parent: '',
+                key: generateKey(label, takenBy(this.columns, -1)), label, mode: 'free', domain: '', parent: null,
                 pattern: null, title: !this.columns.some((column) => column.title), subline: false, required: false,
                 stored: false, keyedited: false,
             });
@@ -748,7 +785,7 @@ class Editor {
         } else if (action === 'remove' && !this.isLocked(this.columns[index])) {
             const [removed] = this.columns.splice(index, 1);
             this.columns.forEach((column) => {
-                column.parent = column.parent === removed.key ? '' : column.parent;
+                column.parent = column.parent === removed ? null : column.parent;
             });
             if (removed.title && this.columns.length) {
                 this.columns[0].title = true;
@@ -761,7 +798,10 @@ class Editor {
             [this.columns[index], this.columns[target]] = [this.columns[target], this.columns[index]];
             this.dropInvalidParents();
             this.open = this.open === index ? target : this.open;
-            this.render(`[data-action="${action}"][data-index="${target}"]`);
+            // The first column has no way up and the last none down: the row's other button takes the focus there.
+            const other = action === 'up' ? 'down' : 'up';
+            const button = (name) => `[data-action="${name}"][data-index="${target}"]:not([disabled])`;
+            this.render(button(action), button(other));
         } else if (action === 'toggle') {
             this.open = this.open === index ? -1 : index;
             this.render(`[data-action="toggle"][data-index="${index}"]`);
@@ -769,13 +809,12 @@ class Editor {
     }
 
     /**
-     * Forget parents that no longer name an earlier dictionary column.
+     * Forget parents that are no longer an earlier dictionary column.
      */
     dropInvalidParents() {
         this.columns.forEach((column, index) => {
-            const earlier = this.columns.slice(0, index).filter((candidate) => isDictionary(candidate.mode));
-            if (column.parent && !earlier.some((candidate) => candidate.key === column.parent)) {
-                column.parent = '';
+            if (column.parent && !parentCandidates(this.columns, index).includes(column.parent)) {
+                column.parent = null;
             }
         });
     }
@@ -860,8 +899,10 @@ class Editor {
             pattern.mask = control.value === 'custom' ? (column.custommask ?? '') : '';
         } else if (name === 'storeformat') {
             this.patternOf(column).storeformat = control.value;
-        } else if (name === 'domain' || name === 'parent') {
-            column[name] = control.value.trim();
+        } else if (name === 'domain') {
+            column.domain = control.value.trim();
+        } else if (name === 'parent') {
+            column.parent = control.value === '' ? null : this.columns[parseInt(control.value, 10)];
         } else if (name === 'title') {
             this.columns.forEach((candidate, position) => {
                 candidate.title = position === index;

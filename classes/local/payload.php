@@ -40,7 +40,7 @@ final class payload {
      * Returns the sets keyed '@@ID#1', '@@ID#2', ... in input order, each holding every column key
      * as a string. A value is read under the column key, or, when the set has no such key, under
      * the column's legacy label ({@see schema::legacy_labels()}): a version 1 payload reads
-     * the same as its re-keyed form. Silently drops sets with no non-blank value, keeps only the
+     * the same as its re-keyed form. Silently drops NUL characters and sets with no non-blank value, keeps only the
      * first MAX_SETS remaining sets and truncates values to MAX_VALUE_LENGTH: callers that must
      * reject excess check the raw payload first
      * ({@see validator::raw_error()}).
@@ -98,7 +98,8 @@ final class payload {
                     $value = '';
                 }
 
-                $value = (string)$value;
+                // PostgreSQL's jsonb refuses the escape of a NUL, so one value holding it would fail every report on the field.
+                $value = str_replace("\0", '', (string)$value);
                 if (\core_text::strlen($value) > self::MAX_VALUE_LENGTH) {
                     $value = \core_text::substr($value, 0, self::MAX_VALUE_LENGTH);
                 }

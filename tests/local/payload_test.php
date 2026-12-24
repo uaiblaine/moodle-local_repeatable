@@ -149,4 +149,26 @@ final class payload_test extends \advanced_testcase {
         );
         $this->assertSame('{}', payload::encode(['@@ID#1' => ['name' => "\xB1\x31"]]), 'Invalid UTF-8 cannot be encoded');
     }
+
+    /**
+     * A NUL typed as a JSON escape is dropped before the cap and the emptiness of a set are decided; the rest stays.
+     */
+    public function test_normalise_drops_nul_characters(): void {
+        $nul = chr(92) . 'u0000';
+        $schema = $this->schema(['name', 'role']);
+
+        $payload = payload::normalise(
+            '{"@@ID#1":{"name":"' . $nul . 'a' . $nul . 'b","role":"x' . chr(92) . 'ty"},' .
+                '"@@ID#2":{"name":"' . $nul . '","role":""}}',
+            $schema
+        );
+
+        $this->assertSame(['@@ID#1' => ['name' => 'ab', 'role' => "x\ty"]], $payload);
+        // An array as a web service hands it, and a value at the cap once its NUL is gone.
+        $long = str_repeat('a', payload::MAX_VALUE_LENGTH);
+        $this->assertSame(
+            ['@@ID#1' => ['name' => $long, 'role' => '']],
+            payload::normalise([['name' => "\0" . $long]], $schema)
+        );
+    }
 }

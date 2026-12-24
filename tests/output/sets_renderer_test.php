@@ -56,6 +56,7 @@ final class sets_renderer_test extends \advanced_testcase {
      * @param string $layout {@see sets_renderer::LAYOUT_ACCORDION} or {@see sets_renderer::LAYOUT_PLAIN}.
      * @param array $rows The projection rows (set_id, data, timemodified) of the value.
      * @param string $fieldname The field's name as stored.
+     * @param callable|null $canread fn(string $domain): bool, whether the viewer may read a dictionary; null reads every one.
      * @return string
      */
     private function render(
@@ -63,9 +64,19 @@ final class sets_renderer_test extends \advanced_testcase {
         string $payload,
         string $layout,
         array $rows = [],
-        string $fieldname = 'Repeatable test'
+        string $fieldname = 'Repeatable test',
+        ?callable $canread = null
     ): string {
-        $renderer = new sets_renderer($schema, $payload, $fieldname, self::ACCORDIONID, fn(): array => $rows);
+        $renderer = new sets_renderer(
+            $schema,
+            $payload,
+            $fieldname,
+            self::ACCORDIONID,
+            fn(): array => $rows,
+            null,
+            null,
+            $canread ?? static fn(string $domain): bool => true
+        );
         return $renderer->render($layout);
     }
 
@@ -399,5 +410,67 @@ final class sets_renderer_test extends \advanced_testcase {
         $this->assertStringNotContainsString('529.982.247-25', $output);
         $this->assertStringContainsString('&lt;b&gt;x&lt;/b&gt;', $output);
         $this->assertStringNotContainsString('<b>x', $output);
+    }
+
+    /**
+     * An any-code column shows a dictionary's name only to a viewer who may read it: anybody may store a guessed code there.
+     *
+     * A codes-only column shows it to everybody, since nobody stores there a code they could not read.
+     */
+    public function test_an_any_code_column_names_only_what_the_viewer_may_read(): void {
+        $this->resetAfterTest();
+        $this->create_diretoria();
+        $open = $this->schema([
+            ['key' => 'title', 'label' => 'Title', 'title' => true],
+            ['key' => 'dir', 'label' => 'Board', 'mode' => 'dictionary_open', 'domain' => 'diretoria', 'subline' => true],
+        ]);
+        $strict = $this->schema([
+            ['key' => 'title', 'label' => 'Title', 'title' => true],
+            ['key' => 'dir', 'label' => 'Board', 'mode' => 'dictionary', 'domain' => 'diretoria', 'subline' => true],
+        ]);
+        $payload = '{"@@ID#1":{"title":"One","dir":"16"}}';
+        $asked = [];
+        $refuse = static function (string $domain) use (&$asked): bool {
+            $asked[] = $domain;
+            return false;
+        };
+
+        foreach ([sets_renderer::LAYOUT_ACCORDION, sets_renderer::LAYOUT_PLAIN] as $layout) {
+            $refused = $this->render($open, $payload, $layout, [], 'Field', $refuse);
+            $this->assertStringNotContainsString('Sao Paulo', $refused, $layout);
+            $this->assertStringContainsString('16', $refused, $layout);
+            // Controls: a viewer who may read the dictionary, and a codes-only column.
+            $this->assertStringContainsString('Sao Paulo', $this->render($open, $payload, $layout), $layout);
+            $everybody = $this->render($strict, $payload, $layout, [], 'Field', $refuse);
+            $this->assertStringContainsString('Sao Paulo', $everybody, $layout);
+        }
+        $this->assertSame(['diretoria'], array_values(array_unique($asked)));
+
+        // An adapter that hands over no decision gets the bare code.
+        $renderer = new sets_renderer($open, $payload, 'Field', self::ACCORDIONID, fn(): array => []);
+        $this->assertStringNotContainsString('Sao Paulo', $renderer->render(sets_renderer::LAYOUT_PLAIN));
+    }
+
+    /**
+     * A dictionary name is filtered like the other names, once, and escaped once.
+     */
+    public function test_dictionary_names_are_formatted(): void {
+        $this->resetAfterTest();
+        $this->create_diretoria();
+        filter_set_global_state('multilang', TEXTFILTER_ON);
+        filter_set_applies_to_strings('multilang', true);
+        $this->getDataGenerator()->get_plugin_generator('local_dictionaries')->create_item([
+            'domain' => 'diretoria',
+            'code' => '17',
+            'label' => '<span lang="en" class="multilang">North & co</span><span lang="pt_br" class="multilang">Norte</span>',
+        ]);
+        $payload = '{"@@ID#1":{"codigo_diretoria":"17","codigo_escola":"45"}}';
+
+        foreach ([sets_renderer::LAYOUT_ACCORDION, sets_renderer::LAYOUT_PLAIN] as $layout) {
+            $output = $this->render($this->dictionary_schema(), $payload, $layout);
+            $this->assertStringContainsString('North &amp; co', $output, $layout);
+            $this->assertStringNotContainsString('multilang', $output, $layout);
+            $this->assertStringNotContainsString('Norte', $output, $layout);
+        }
     }
 }
