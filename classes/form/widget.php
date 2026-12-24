@@ -71,9 +71,11 @@ final class widget {
      * @param string $fieldname The field's name as stored; formatted here.
      * @param array $ids 'wrapperid' (unique per form), 'hiddenid' and 'errorid' (the error region
      *                   of the group holding the hidden input).
+     * @param bool $required Whether to mark the field's name as required: the adapter's decision, as its core API
+     *                       marks its other fields for this user.
      * @return string
      */
-    public function render(string $fieldname, array $ids): string {
+    public function render(string $fieldname, array $ids, bool $required = false): string {
         global $OUTPUT;
 
         $context = \core\context\system::instance();
@@ -81,6 +83,7 @@ final class widget {
 
         return $OUTPUT->render_from_template('local_repeatable/edit_form', [
             'fieldlabel' => plaintext::format($fieldname, $context),
+            'fieldrequired' => $required,
             'labelid' => $ids['wrapperid'] . '-label',
             'errorid' => $ids['errorid'],
             'wrapperid' => $ids['wrapperid'],
@@ -150,7 +153,7 @@ final class widget {
             'readonly' => $readonly,
             'strings' => [
                 'addnewset' => get_string('addnewset', 'local_repeatable'),
-                'removeset' => get_string('removeset', 'local_repeatable'),
+                'removeset' => get_string('removesetnumbered', 'local_repeatable', '{no}'),
                 'repeatableset' => get_string('repeatableset', 'local_repeatable', '{no}'),
                 'newcode' => get_string('newcode', 'local_repeatable'),
                 'searchplaceholder' => get_string('searchplaceholder', 'local_repeatable'),
@@ -228,7 +231,8 @@ final class widget {
      * The widget shows each preloaded value as "label (code)", as the search does, without a
      * request. The payload is the stored one or, after a failed validation, the submitted one:
      * in a domain the editing user cannot read, only codes stored for the owner under
-     * that key get a label, or submitting codes would read a restricted dictionary through the
+     * that key get a label, and never in an any-code column ({@see schema::may_show_name()}), or
+     * submitting codes would read a restricted dictionary through the
      * ungated resolver. Labels are formatted and left unescaped; the widget escapes.
      *
      * @param string $payload Raw payload the form holds.
@@ -254,7 +258,8 @@ final class widget {
                 if ($code === '') {
                     continue;
                 }
-                if ($readable[$domain] || isset($stored[$key][\local_repeatable\local\bridge\dictionaries::fold_code($code)])) {
+                $isstored = isset($stored[$key][\local_repeatable\local\bridge\dictionaries::fold_code($code)]);
+                if ($readable[$domain] || ($isstored && $schema->may_show_name($key, $this->canread))) {
                     $codes[$domain][$code] = true;
                 }
             }

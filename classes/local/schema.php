@@ -729,6 +729,29 @@ final class schema {
     }
 
     /**
+     * Whether a viewer may be shown the dictionary's name for a code stored in a column, instead of the bare code.
+     *
+     * Every place that turns a stored code into a name asks this first. In a codes-only column the name is
+     * for everybody who sees the value: nobody stores there a code of a dictionary they cannot read
+     * ({@see validator::error()}). An any-code column takes any text, so a writer could store guessed codes of a
+     * restricted dictionary and read their names back: there the viewer needs the right to read the dictionary.
+     *
+     * The answer is the viewer's: a memo of names must not hold it, as one process may render for several users.
+     *
+     * @param string $key Column key.
+     * @param callable $canread fn(string $domain): bool, whether the viewer may read a dictionary, as the adapter decides.
+     * @return bool False for a column that is not a dictionary's.
+     */
+    public function may_show_name(string $key, callable $canread): bool {
+        foreach ($this->columns as $column) {
+            if ($column['key'] === $key && self::is_dictionary_mode($column['mode'])) {
+                return $column['mode'] === self::MODE_DICTIONARY || $canread($column['domain']);
+            }
+        }
+        return false;
+    }
+
+    /**
      * The customfield_pattern configuration of a pattern column.
      *
      * @param string $key

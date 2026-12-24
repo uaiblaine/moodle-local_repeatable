@@ -6,8 +6,33 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Security
+
+- An any-code dictionary column no longer names a code to a viewer who may not read the dictionary: anybody may store a
+  guessed code there, and reading its name back told them what a restricted dictionary holds. Such a viewer sees the
+  code on a profile, in a summary, in a report's name column and its filter, and the edit form is not handed the name. A
+  codes-only column still shows its names to everybody who sees the value. `schema::may_show_name()` is the one rule;
+  `output\sets_renderer` takes the viewer's right to read a dictionary as a last argument and
+  `reportbuilder\local\entities\sets` asks `can_read_domain()`. An adapter that gives neither shows codes. No
+  database changes (version `2026100506`).
+- A NUL character typed as a JSON escape (`\u0000`) is dropped from every value. PostgreSQL refuses it when it reads a
+  report's rows, so one such value made every report on the field fail. The adapters' daily task rewrites the rows
+  already stored with one.
+
 ### Fixed
 
+- The edit widget hands over its sets in a form shown in a dialogue (a custom report's details): core's dialogue sends
+  the form without a submit event the widget heard, and what was typed was lost in silence.
+- Dictionary names are filtered like every other name, in the viewer's language: a name with multilang tags showed the
+  tags on profiles, in reports and in summaries.
+- Column editor: a column keeps the one it depends on when that one's name or key is changed; the dependency was lost and
+  the form refused. A moved column keeps the keyboard focus when it reaches the first or the last place. The editor is
+  named by the form's own label, and a click on that label goes to it.
+- Edit widget: removing a set moves the focus to the next set's remove button (or the previous one's, or "Add new set"),
+  and each remove button says which set it removes ("Remove set 2").
+- Edit widget: on a screen narrower than 768px the table stacks, one labelled input under the other, instead of running
+  past its border.
+- The "Synchronised at" line of the profile accordion has the contrast its size needs, in light and dark mode.
 - Column labels, field names and dictionary names are plain text on a site that has switched off "Remove HTML tags
   from all activity names" (`formatstringstriptags`), where `format_string()` returns HTML even with escaping off and
   "R&D" was drawn as "R&amp;D". They are formatted by the new `local\plaintext` helper, held by a test that scans the
@@ -16,8 +41,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   characters that markup or template syntax gives a meaning to are shown as look-alikes (a straight double quote as a
   typographic one, for example). Stored labels are unchanged. No database changes (version `2026100504`).
 
+### Added
+
+- `form\widget::render()` takes whether the field is required and marks its name, as it marks the required columns.
+- `bridge\dictionaries::can_read()`, the companion's reading decision for the current user, and `shown_label()`.
+
 ### Changed
 
+- The string `removeset` gives way to `removesetnumbered`.
 - The edit widget's remove (trash) button no longer underlines on hover or keyboard focus, and core's dark mode no
   longer underlines it at rest, in a page or a dialogue; it keeps its red ink (version `2026100502`).
 - Release zips and GitHub downloads now carry `lang/pt_br`, with every other language in the
