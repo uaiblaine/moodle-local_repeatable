@@ -24,6 +24,7 @@ use core_reportbuilder\local\helpers\database;
 use core_reportbuilder\local\report\column;
 use core_reportbuilder\local\report\filter;
 use lang_string;
+use local_repeatable\local\bridge\dictionaries;
 use local_repeatable\local\bridge\pattern;
 use local_repeatable\local\plaintext;
 use local_repeatable\local\schema;
@@ -33,9 +34,9 @@ use local_repeatable\local\sql;
  * Report Builder entity exposing one repeatable field as one row per set.
  *
  * Engine side: the subclass is the adapter. It gives the projection table and the field id, the
- * field's schema ({@see self::get_schema()}) and whether the current user may see the field
- * ({@see self::is_available()}), decided with the API that owns the field; this class applies that
- * decision to every column and filter.
+ * field's schema ({@see self::get_schema()}), whether the current user may see the field
+ * ({@see self::is_available()}) and which dictionaries they may read ({@see self::can_read_domain()}),
+ * decided with the APIs that own them; this class applies those decisions to every column and filter.
  *
  * Every column of the field's schema yields columns and filters named after its key, so renaming
  * a column keeps saved reports working: a free column "<key>"; a dictionary column "<key>_name"
@@ -51,7 +52,7 @@ use local_repeatable\local\sql;
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 abstract class sets extends base {
-    /** @var array Resolved label per "domain\ncode" key, filled by {@see self::resolve_label()}. */
+    /** @var array Label as shown per "language\ndomain\ncode" key, filled by {@see self::resolve_label()}. */
     private static array $labelmemo = [];
 
     /** @var string The projection table, without prefix or braces. */
@@ -84,6 +85,20 @@ abstract class sets extends base {
      * @return bool
      */
     abstract protected function is_available(): bool;
+
+    /**
+     * Whether the current user may read a dictionary.
+     *
+     * Asked when a row is formatted or a filter's options are listed, never before: a report can be built once and
+     * run for another user. Decides whether an any-code column shows the names of its codes
+     * ({@see schema::may_show_name()}); an adapter that does not override it shows the codes.
+     *
+     * @param string $domain
+     * @return bool
+     */
+    protected function can_read_domain(string $domain): bool {
+        return false;
+    }
 
     /**
      * Database tables used by this entity.
@@ -201,8 +216,8 @@ abstract class sets extends base {
                     ->set_type(column::TYPE_TEXT)
                     ->add_field($valuesql, 'val' . $index, $valueparams)
                     ->set_is_sortable(true)
-                    ->add_callback(static function (?string $value) use ($domain): string {
-                        return s($domain === '' ? (string)$value : self::resolve_label($domain, $value));
+                    ->add_callback(function (?string $value) use ($schema, $key, $domain): string {
+                        return s($this->shows_names($schema, $key) ? self::resolve_label($domain, $value) : (string)$value);
                     });
 
                 [$codesql, $codeparams] = sql::column_value(
@@ -258,6 +273,17 @@ abstract class sets extends base {
         }
 
         return $columns;
+    }
+
+    /**
+     * Whether the current user is shown the names of a dictionary column's codes.
+     *
+     * @param schema $schema
+     * @param string $key Column key.
+     * @return bool
+     */
+    private function shows_names(schema $schema, string $key): bool {
+        return $schema->may_show_name($key, fn(string $domain): bool => $this->can_read_domain($domain));
     }
 
     /**
@@ -349,12 +375,14 @@ abstract class sets extends base {
     /**
      * Resolve a stored code to its reference label, falling back to the code.
      *
-     * Memoised per domain and code for the request, misses included: the resolver caches only the
-     * labels it finds, so an unresolved code would otherwise cost the same queries on every row.
+     * Memoised per language, domain and code for the request, misses included: the resolver caches only the
+     * labels it finds, so an unresolved code would otherwise cost the same queries on every row. Whether the
+     * user may be shown the label is the caller's to ask, outside the memo: cron runs the scheduled
+     * reports of several users in one process.
      *
      * @param string $domain Reference domain shortname.
      * @param string|null $code Stored code value.
-     * @return string Resolved label, or the raw code when unresolved.
+     * @return string Resolved label as plain text, or the raw code when unresolved.
      */
     protected static function resolve_label(string $domain, ?string $code): string {
         $code = trim((string)$code);
@@ -362,11 +390,10 @@ abstract class sets extends base {
             return '';
         }
 
-        // The newline cannot occur in a domain shortname, so the key has no ambiguity.
-        $key = $domain . "\n" . $code;
+        // The newline cannot occur in a language code or a domain shortname, so the key has no ambiguity.
+        $key = current_language() . "\n" . $domain . "\n" . $code;
         if (!array_key_exists($key, self::$labelmemo)) {
-            $label = static::lookup_label($domain, $code);
-            self::$labelmemo[$key] = ($label !== null && trim($label) !== '') ? $label : $code;
+            self::$labelmemo[$key] = dictionaries::shown_label(static::lookup_label($domain, $code)) ?? $code;
         }
 
         return self::$labelmemo[$key];
@@ -384,20 +411,31 @@ abstract class sets extends base {
      *
      * @param string $domain Reference domain shortname.
      * @param string $code Non-empty stored code value.
-     * @return string|null The label, or null when the companion is absent, throws or has none.
+     * @return string|null The label as stored, or null when the companion is absent, throws or has none.
      */
     protected static function lookup_label(string $domain, string $code): ?string {
+        $label = static::lookup_labels($domain, [$code])[$code] ?? null;
+
+        return is_string($label) ? $label : null;
+    }
+
+    /**
+     * Ask the companion dictionary plugin for the labels of many codes, in one call.
+     *
+     * @param string $domain Reference domain shortname.
+     * @param array $codes Non-empty stored code values.
+     * @return array Code => label as stored; empty when the companion is absent or throws.
+     */
+    protected static function lookup_labels(string $domain, array $codes): array {
         if (!class_exists('\local_dictionaries\resolver')) {
-            return null;
+            return [];
         }
 
         try {
-            $label = \local_dictionaries\resolver::resolve($domain, $code);
+            return \local_dictionaries\resolver::resolve_bulk($domain, $codes);
         } catch (\Throwable $e) {
-            return null;
+            return [];
         }
-
-        return is_string($label) ? $label : null;
     }
 
     /**
@@ -421,14 +459,15 @@ abstract class sets extends base {
      * Build name-filter options from the codes present in the data, labelled via the resolver.
      *
      * The option keys are the stored codes (so filtering happens on the code), while the
-     * displayed labels are the resolved names, falling back to the code when unresolved.
+     * displayed labels are the resolved names, falling back to the code when unresolved or when the
+     * user may not be shown them.
      * Labels are escaped here: core's autocomplete element prints option text unescaped.
      *
      * @param string $table The projection table.
      * @param int $fieldid The field id.
      * @param schema $schema The field's schema.
      * @param string $key Column key whose codes are listed.
-     * @param string $domain Reference domain shortname; '' lists the codes unresolved.
+     * @param string $domain Reference domain shortname.
      * @return array<string, string> Map of code to display label.
      */
     protected function name_filter_options(string $table, int $fieldid, schema $schema, string $key, string $domain): array {
@@ -466,19 +505,11 @@ abstract class sets extends base {
             return [];
         }
 
-        $labels = [];
-        if ($domain !== '' && class_exists('\local_dictionaries\resolver')) {
-            try {
-                $labels = \local_dictionaries\resolver::resolve_bulk($domain, array_values($cleancodes));
-            } catch (\Throwable $e) {
-                $labels = [];
-            }
-        }
+        $labels = $this->shows_names($schema, $key) ? static::lookup_labels($domain, array_values($cleancodes)) : [];
 
         $options = [];
         foreach ($cleancodes as $code) {
-            $label = $labels[$code] ?? null;
-            $options[$code] = s((is_string($label) && trim($label) !== '') ? $label : $code);
+            $options[$code] = s(dictionaries::shown_label($labels[$code] ?? null) ?? $code);
         }
 
         asort($options, SORT_NATURAL | SORT_FLAG_CASE);

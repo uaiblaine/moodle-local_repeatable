@@ -16,6 +16,7 @@
 
 namespace local_repeatable\output;
 
+use local_repeatable\local\bridge\dictionaries;
 use local_repeatable\local\plaintext;
 use local_repeatable\local\projection\projector;
 use local_repeatable\local\schema;
@@ -26,7 +27,8 @@ use local_repeatable\local\schema;
  * Engine side: the adapter decides the layout (the profile field shows the accordion on its
  * profile pages), names the accordion and hands over the field's name and the projection rows
  * that date each set. Values of a dictionary column show the companion dictionary plugin's label
- * when that plugin is installed, and the raw code otherwise; labels are fetched once per domain.
+ * when that plugin is installed and the viewer may be shown it ({@see schema::may_show_name()}), and the raw code
+ * otherwise; labels are fetched once per domain.
  * Columns are read by key and shown under their label ({@see schema}).
  *
  * @package    local_repeatable
@@ -55,7 +57,10 @@ final class sets_renderer {
     /** @var \Closure fn(): \stdClass[], the projection rows (set_id, data, timemodified) of this value. */
     private \Closure $syncrows;
 
-    /** @var array Resolved labels keyed "<domain>\n<code>"; null caches a code with no label. */
+    /** @var string[] Key => domain of the dictionary columns whose names the viewer may be shown. */
+    private array $nameddomains = [];
+
+    /** @var array Resolved labels, as shown, keyed "<domain>\n<code>"; null caches a code with no label. */
     private array $resolveddisplaycache = [];
 
     /** @var \core_renderer */
@@ -76,6 +81,8 @@ final class sets_renderer {
      *                           each set's last-sync time.
      * @param \core_renderer|null $output Core renderer (optional, uses global if null).
      * @param \moodle_page|null $page Moodle page (optional, uses global if null).
+     * @param callable|null $canread fn(string $domain): bool, whether the VIEWER may read a dictionary; null reads none,
+     *                               so an any-code column shows its codes.
      */
     public function __construct(
         schema $schema,
@@ -84,7 +91,8 @@ final class sets_renderer {
         string $idprefix,
         callable $syncrows,
         $output = null,
-        $page = null
+        $page = null,
+        ?callable $canread = null
     ) {
         $this->schema = $schema;
         $this->data = $data;
@@ -93,6 +101,12 @@ final class sets_renderer {
         $this->syncrows = \Closure::fromCallable($syncrows);
         $this->output = $output ?? ($GLOBALS['OUTPUT'] ?? null);
         $this->page = $page ?? ($GLOBALS['PAGE'] ?? null);
+        $canread ??= static fn(string $domain): bool => false;
+        foreach ($schema->domain_map() as $key => $domain) {
+            if ($schema->may_show_name($key, $canread)) {
+                $this->nameddomains[$key] = $domain;
+            }
+        }
     }
 
     /**
@@ -415,12 +429,11 @@ final class sets_renderer {
             return \local_repeatable\local\bridge\pattern::format($patternconfig, $rawvalue);
         }
 
-        $domainmap = $this->schema->domain_map();
-        if (!isset($domainmap[$key])) {
+        if (!isset($this->nameddomains[$key])) {
             return $rawvalue;
         }
 
-        $resolved = $this->try_resolve_from_domain($domainmap[$key], trim($rawvalue));
+        $resolved = $this->try_resolve_from_domain($this->nameddomains[$key], trim($rawvalue));
         return $resolved ?? $rawvalue;
     }
 
@@ -448,7 +461,7 @@ final class sets_renderer {
             $label = null;
         }
 
-        $resolved = (is_string($label) && trim($label) !== '') ? $label : null;
+        $resolved = dictionaries::shown_label($label);
         $this->resolveddisplaycache[$cachekey] = $resolved;
         return $resolved;
     }
@@ -466,15 +479,14 @@ final class sets_renderer {
             return;
         }
 
-        $domainmap = $this->schema->domain_map();
-        if (empty($domainmap)) {
+        if (empty($this->nameddomains)) {
             return;
         }
 
         $codesbydomain = [];
         foreach ($displaysets as $set) {
             $values = (array)($set['values'] ?? []);
-            foreach ($domainmap as $key => $domain) {
+            foreach ($this->nameddomains as $key => $domain) {
                 $rawvalue = trim((string)($values[$key] ?? ''));
                 if ($rawvalue === '') {
                     continue;
@@ -494,10 +506,7 @@ final class sets_renderer {
                 $labels = [];
             }
             foreach ($codes as $code) {
-                $cachekey = $domain . "\n" . $code;
-                $label = $labels[$code] ?? null;
-                $this->resolveddisplaycache[$cachekey] =
-                    (is_string($label) && trim($label) !== '') ? $label : null;
+                $this->resolveddisplaycache[$domain . "\n" . $code] = dictionaries::shown_label($labels[$code] ?? null);
             }
         }
     }

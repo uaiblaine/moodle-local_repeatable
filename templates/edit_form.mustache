@@ -20,6 +20,8 @@
 
     Repeatable profile field edit form table.
 
+    fieldrequired marks the field's own name; a column's required flag marks that column's header.
+
     The wrapper is described by the error region of the form group that carries the field's
     value (errorid), so a server-side validation error is announced with the widget. That region
     lives outside this template, so the example context leaves errorid out.
@@ -30,6 +32,7 @@
     Example context (json):
     {
         "fieldlabel": "Repeatable test",
+        "fieldrequired": true,
         "labelid": "local-repeatable-1-0-repeatable_test-label",
         "wrapperid": "local-repeatable-1-0-repeatable_test",
         "setcolumn": "Set",
@@ -42,7 +45,7 @@
         ]
     }
 }}
-<label id="{{labelid}}" class="d-block mb-2">{{fieldlabel}}</label>
+<label id="{{labelid}}" class="d-block mb-2">{{fieldlabel}}{{#fieldrequired}}<abbr class="local-repeatable-required" title="{{#str}}required{{/str}}">*</abbr>{{/fieldrequired}}</label>
 <div id="{{wrapperid}}" class="local-repeatable-wrapper" data-region="repeatable-wrapper"
     role="group" aria-labelledby="{{labelid}}"{{#errorid}} aria-describedby="{{errorid}}"{{/errorid}}
     data-columns="{{columnsjson}}">
