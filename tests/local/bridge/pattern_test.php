@@ -92,6 +92,22 @@ final class pattern_test extends \advanced_testcase {
     }
 
     /**
+     * A value separated where the mask of a raw column has nothing is shown as stored, not as the number the mask reads in it.
+     */
+    public function test_a_value_the_mask_misreads_is_shown_as_stored(): void {
+        if (!pattern::available()) {
+            $this->markTestSkipped('customfield_pattern with its public API is not installed.');
+        }
+        $config = ['preset' => 'custom', 'mask' => '(99) 99999-9999', 'storeformat' => 'raw'];
+
+        $this->assertSame('0(62) 4502-2464', pattern::format($config, '0(62) 4502-2464'));
+        // Controls: the same digits with nothing between them, and separated where the mask separates them.
+        $this->assertSame('(06) 24502-2464', pattern::format($config, '06245022464'));
+        $this->assertSame('(62) 94502-2464', pattern::format($config, '62 94502-2464'));
+        $this->assertSame('+55 (62) 94502-2464', pattern::format(['mask' => '+55 (99) 99999-9999'] + $config, '62945022464'));
+    }
+
+    /**
      * The bridge asks for the configuration version the engine writes.
      */
     public function test_config_version_matches(): void {
