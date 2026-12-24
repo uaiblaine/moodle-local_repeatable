@@ -117,14 +117,64 @@ final class pattern {
     }
 
     /**
+     * One stored value as a save keeps it: in the shape the configuration stores, or untouched when that would turn it
+     * into another value.
+     *
+     * A value stored under an earlier mask can fit the present one with its characters in other places. It is rewritten
+     * only when it is shown as the same text before and after, whatever the two shapes store of it.
+     *
+     * @param array $config {@see self::config()}.
+     * @param string $stored
+     * @return string The value unchanged without the companion.
+     */
+    public static function rewrite(array $config, string $stored): string {
+        $new = self::normalise($config, $stored);
+        // A column that stores raw shows every value through its mask, whichever way it was stored.
+        $raw = ['storeformat' => 'raw'] + $config;
+        return self::format($raw, $new) === self::format($raw, $stored) ? $new : $stored;
+    }
+
+    /**
      * One stored value as it is shown: a raw-stored value gets its mask back.
+     *
+     * A value stored with separators of its own gets the mask only when that moves none of them: under
+     * `(99) 99999-9999` the text `0(62) 4502-2464` is not the phone `(06) 24502-2464`.
      *
      * @param array $config {@see self::config()}.
      * @param string $value
      * @return string Plain text, not escaped; the value unchanged without the companion.
      */
     public static function format(array $config, string $value): string {
-        return self::available() ? \customfield_pattern\api::format($config, $value) : $value;
+        $shown = self::available() ? \customfield_pattern\api::format($config, $value) : $value;
+        return $shown === $value || self::keeps_separators($value, $shown) ? $shown : $value;
+    }
+
+    /**
+     * Whether a masked text has the letters and digits of a value, separated wherever the value separates them.
+     *
+     * Letters and digits alone, a raw value, say nothing about where they are separated and fit any mask. The case is
+     * left out, because a mask may change it.
+     *
+     * @param string $value
+     * @param string $masked
+     * @return bool
+     */
+    private static function keeps_separators(string $value, string $masked): bool {
+        if (preg_match('/^[0-9A-Z]*$/iD', $value)) {
+            return true;
+        }
+        $read = static function (string $text): array {
+            $ends = [];
+            $characters = '';
+            foreach (preg_split('/[^0-9A-Z]+/i', $text, -1, PREG_SPLIT_NO_EMPTY) as $group) {
+                $characters .= strtoupper($group);
+                $ends[] = strlen($characters);
+            }
+            return [$characters, $ends];
+        };
+        [$characters, $ends] = $read($value);
+        [$maskedcharacters, $maskedends] = $read($masked);
+        return $characters === $maskedcharacters && array_diff($ends, $maskedends) === [];
     }
 
     /**
