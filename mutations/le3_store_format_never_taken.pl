@@ -1,2 +1,2 @@
-# values_to_keep(): every stored value is kept, whatever it reads as now.
-s~if \(pattern::format\(\$config, pattern::normalise\(\$config, \$stored\)\) !== \$shown\)~if (true)~;
+# rewrite(): every stored value is kept, whatever it reads as now.
+s~return self::format\(\$raw, \$new\) === self::format\(\$raw, \$stored\) \? \$new : \$stored;~return \$stored;~;

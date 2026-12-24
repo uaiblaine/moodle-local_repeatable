@@ -166,9 +166,12 @@ rely on engine DB state (there is none) — only on engine classes, which autolo
 - Payloads and Report Builder identifiers are keyed by column key, never by label. A key is
   `[a-z][a-z0-9_]{0,39}`; `schema::generate_key()` and the column editor's JS `generateKey()` must
   stay in step.
-- `validator::for_storage()` keeps a stored pattern value that the present mask would read as another one, looked up by
-  column and not by set (a removed set renumbers the rest). It knows the stored values only from the payload the adapter
-  hands the constructor: an adapter that saves gives the stored payload, never `''`.
+- **A stored pattern value changes only in what separates its letters and digits**: `bridge\pattern::rewrite()` for a save,
+  `bridge\pattern::format()` for every display, over one test (`keeps_separators()`), the rule of customfield_pattern's
+  `local\rewrite`, repeated here because the installed companion may be older. Letters and digits alone (a raw value) take any mask.
+  Compare texts, never two answers of the companion's `format()`: under raw storage an older one misreads the stored value too.
+- `validator::for_storage()` recognises a stored value by column and not by set (a removed set renumbers the rest), from the
+  payload the adapter hands the constructor: an adapter that saves gives the stored payload, or its source's for a copy, never `''`.
 - Legacy labels (`with_legacy_labels()`) let a payload not yet re-keyed from version 1 read like its
   re-keyed form: `payload::normalise()` and `sql::column_value()` (COALESCE) read either shape, and a
   JSON null under a key counts as absent in both. Any new reader goes through these two.

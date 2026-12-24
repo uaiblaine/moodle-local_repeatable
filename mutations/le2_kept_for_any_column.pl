@@ -1,2 +1,2 @@
-# values_to_keep(): a value stored in one column is kept in every pattern column.
-s~\$keep\[\$key\]\[trim\(\$value\)\] \?\?~array_merge([], ...array_values(\$keep))[trim(\$value)] ??~;
+# for_storage(): a value stored in one column counts as stored in every pattern column.
+s~isset\(\$stored\[\$key\]\[trim\(\$value\)\]\)~isset(array_merge([], ...array_values(\$stored))[trim(\$value)])~;

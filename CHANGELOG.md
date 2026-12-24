@@ -22,10 +22,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Fixed
 
 - Saving a form no longer turns a pattern value nobody touched into another one after the column's mask was changed: a
-  phone stored as `0(62) 4502-2464` became `(06) 24502-2464` under `(99) 99999-9999`, with no error. A stored value
-  that the present mask would read differently stays as it is stored; any other one still takes the column's present
-  "Store as". `validator::for_storage()` decides it from the stored payload the adapter gives the validator, so an
-  adapter that gives none still rewrites the value. No database changes (version `2026100507`).
+  phone stored as `0(62) 4502-2464` became `(06) 24502-2464` under `(99) 99999-9999`, with no error. A stored value takes
+  the column's present mask and "Store as" when that moves none of its separators and adds no letter or digit to it; any
+  other one stays as it is stored, and a column that stores raw shows it that way too. `validator::for_storage()` knows
+  the stored values from the payload the adapter gives the validator, so an adapter that gives none still rewrites them.
+  No database changes (version `2026100507`).
 - The edit widget hands over its sets in a form shown in a dialogue (a custom report's details): core's dialogue sends
   the form without a submit event the widget heard, and what was typed was lost in silence.
 - Dictionary names are filtered like every other name, in the viewer's language: a name with multilang tags showed the
