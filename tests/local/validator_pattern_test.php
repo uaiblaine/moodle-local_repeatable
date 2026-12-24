@@ -66,10 +66,11 @@ final class validator_pattern_test extends \advanced_testcase {
     /**
      * The validator, with customfield_pattern counted as present.
      *
+     * @param string $storedpayload The owner's stored payload.
      * @return validator
      */
-    private function validator(): validator {
-        return new validator($this->schema, '', static fn(string $domain): bool => false, false, true);
+    private function validator(string $storedpayload = ''): validator {
+        return new validator($this->schema, $storedpayload, static fn(string $domain): bool => false, false, true);
     }
 
     /**
@@ -152,5 +153,104 @@ final class validator_pattern_test extends \advanced_testcase {
         $stored = $this->validator()->for_storage($payload);
 
         $this->assertSame(self::CPF_RAW, json_decode(payload::encode($stored), true)['@@ID#1']['cpf']);
+    }
+
+    /**
+     * Give the test validator two columns with one phone mask.
+     *
+     * @param string $storeformat The columns' "Store as".
+     * @param string $mask
+     */
+    private function use_phone_columns(string $storeformat, string $mask = '(99) 99999-9999'): void {
+        $phone = ['mode' => 'pattern', 'pattern' => ['preset' => 'custom', 'mask' => $mask, 'storeformat' => $storeformat]];
+        $this->schema = schema::from_json($this->getDataGenerator()->get_plugin_generator('local_repeatable')->schema_json([
+            ['key' => 'name', 'label' => 'Name', 'title' => true],
+            ['key' => 'phone', 'label' => 'Phone'] + $phone,
+            ['key' => 'other', 'label' => 'Other phone'] + $phone,
+        ]));
+    }
+
+    /**
+     * A value handed back as the form was given it stays as stored when the present mask reads it as another one.
+     *
+     * @dataProvider store_formats_provider
+     * @param string $storeformat The columns' present "Store as".
+     * @param string $misread What the present settings store for the same text when it is typed.
+     */
+    public function test_a_value_stored_under_an_earlier_mask_is_kept(string $storeformat, string $misread): void {
+        $this->use_phone_columns($storeformat);
+        // Typed under the mask 0(99) 9999-9999, whose zero is a character of the mask.
+        $earlier = '0(62) 4502-2464';
+        // The value of the first set is one the present settings show as the misreading.
+        $stored = $this->payload([['name' => 'A', 'phone' => $misread], ['name' => 'B', 'phone' => $earlier]]);
+        $validator = $this->validator($stored);
+        $payload = payload::normalise($stored, $this->schema);
+        $edited = $validator->for_editing($payload);
+        $this->assertSame($earlier, $edited['@@ID#2']['phone'], 'The form shows the value as it is stored');
+        $this->assertNull($validator->error($edited, false), 'The form accepts it');
+        $this->assertSame($payload, $validator->for_storage($edited), 'A form nobody touched changes nothing');
+
+        // The first set was removed, which numbers the second one again, and its name was changed.
+        $submitted = payload::normalise($this->payload([['name' => 'C', 'phone' => $edited['@@ID#2']['phone']]]), $this->schema);
+        $this->assertSame($earlier, $validator->for_storage($submitted)['@@ID#1']['phone']);
+
+        // Controls: the same text is a typed value where nothing holds it, and in another column.
+        $this->assertSame($misread, $this->validator()->for_storage($submitted)['@@ID#1']['phone']);
+        $submitted = payload::normalise($this->payload([['other' => $earlier]]), $this->schema);
+        $this->assertSame($misread, $validator->for_storage($submitted)['@@ID#1']['other']);
+    }
+
+    /**
+     * The storage of a column, and '0(62) 4502-2464' typed in it.
+     *
+     * @return array
+     */
+    public static function store_formats_provider(): array {
+        return ['Masked' => ['masked', '(06) 24502-2464'], 'Raw' => ['raw', '06245022464']];
+    }
+
+    /**
+     * A stored value the present settings read as it is takes their "Store as" when the form is saved.
+     *
+     * @dataProvider stored_shapes_provider
+     * @param string $storeformat The columns' present "Store as".
+     * @param string $mask
+     * @param string $before The value as it is stored.
+     * @param string $after The value the save stores.
+     */
+    public function test_a_stored_value_takes_the_present_store_format(
+        string $storeformat,
+        string $mask,
+        string $before,
+        string $after
+    ): void {
+        $this->use_phone_columns($storeformat, $mask);
+        $stored = $this->payload([['phone' => $before]]);
+        $validator = $this->validator($stored);
+
+        // From the form, which shows it with its mask or as it is stored, and resent as it is stored by an upload.
+        $payload = payload::normalise($stored, $this->schema);
+        $this->assertSame($after, $validator->for_storage($validator->for_editing($payload))['@@ID#1']['phone']);
+        $this->assertSame($after, $validator->for_storage($payload)['@@ID#1']['phone']);
+    }
+
+    /**
+     * Stored values of another "Store as", or typed without a mask, and what the present settings store for them.
+     *
+     * @return array
+     */
+    public static function stored_shapes_provider(): array {
+        $mobile = '(99) 99999-9999';
+        return [
+            'Masked to raw' => ['raw', $mobile, '(62) 94502-2464', '62945022464'],
+            'Raw to masked' => ['masked', $mobile, '62945022464', '(62) 94502-2464'],
+            'Raw to masked, digits in the mask' => ['masked', "+55 $mobile", '62945022464', '+55 (62) 94502-2464'],
+            'Masked to raw, digits in the mask' => ['raw', "+55 $mobile", '+55 (62) 94502-2464', '62945022464'],
+            'Free text to masked' => ['masked', $mobile, '62 94502-2464', '(62) 94502-2464'],
+            'Free text to raw' => ['raw', $mobile, '62 94502-2464', '62945022464'],
+            'Other separators' => ['masked', '999.999.999-99', '529-982 247.25', '529.982.247-25'],
+            // Nothing the mask adds is put into a value that was separated without it.
+            'Digits only the mask has' => ['masked', "+55 $mobile", '(62) 94502-2464', '(62) 94502-2464'],
+        ];
     }
 }

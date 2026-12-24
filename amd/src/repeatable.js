@@ -593,7 +593,7 @@ const readLabels = (hidden) => {
  * field on a form holding several.
  * The columns come from the wrapper's data-columns attribute (profile_field_repeatable::edit_field_add()).
  *
- * @param {Object} config From profile_field_repeatable::edit_after_data(): wrapperid, hiddenid, readonly, strings.
+ * @param {Object} config From local_repeatable\form\widget::js_config(): wrapperid, hiddenid, readonly, strings.
  *     The labels of the codes the form holds come from the hidden input's data-labels attribute.
  */
 export const init = (config) => {

@@ -132,13 +132,28 @@ final class validator {
      *
      * Pattern values are stored as customfield_pattern stores them (fitted into the mask, masked
      * or raw per the column's "Store as"), also when a web service or CSV upload skips the
-     * validation; a value that does not fit is stored trimmed, as typed.
+     * validation; a value that does not fit is stored trimmed, as typed. A stored value handed back
+     * untouched is never turned into another one ({@see pattern::rewrite()}). It is recognised by its
+     * column whatever its set, because removing a set numbers the ones after it again.
      *
      * @param array $payload Normalised payload.
      * @return array
      */
     public function for_storage(array $payload): array {
-        return $this->map_pattern_values($payload, [pattern::class, 'normalise']);
+        $stored = [];
+        $this->map_pattern_values(
+            payload::normalise($this->storedpayload, $this->schema),
+            static function (array $config, string $value, string $key) use (&$stored): string {
+                $stored[$key][trim($value)] = true;
+                return $value;
+            }
+        );
+        return $this->map_pattern_values(
+            $payload,
+            static fn(array $config, string $value, string $key): string => isset($stored[$key][trim($value)])
+                ? pattern::rewrite($config, trim($value))
+                : pattern::normalise($config, $value)
+        );
     }
 
     /**
@@ -168,7 +183,7 @@ final class validator {
      * Apply a function of the customfield_pattern API to every pattern value of a payload.
      *
      * @param array $payload Normalised payload.
-     * @param callable $function fn(array $config, string $value): string.
+     * @param callable $function fn(array $config, string $value, string $key): string.
      * @return array The payload with each non-empty pattern value replaced; unchanged without
      *               the plugin or without pattern columns.
      */
@@ -192,7 +207,7 @@ final class validator {
             foreach ($configs as $key => $config) {
                 $value = (string)($set[$key] ?? '');
                 if (trim($value) !== '') {
-                    $payload[$setkey][$key] = $function($config, $value);
+                    $payload[$setkey][$key] = $function($config, $value, $key);
                 }
             }
         }
