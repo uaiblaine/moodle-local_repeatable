@@ -154,13 +154,13 @@ abstract class sets extends base {
      *
      * A title is plain text to its consumers, and there is no single escaped spelling that suits all of
      * them, so the few sequences that markup or template syntax gives a meaning to are replaced by
-     * look-alikes. Tags and ignorable characters go first, since removing them can join such a sequence.
+     * look-alikes. Ignorable characters go first, since removing them can join such a sequence.
      *
-     * @param string $text
+     * @param string $text Plain text, its tags gone ({@see plaintext::format()}).
      * @return string
      */
     private static function as_report_title(string $text): string {
-        $text = preg_replace('/[\p{Cc}\x{FFFE}\x{FFFF}]/u', '', fix_utf8(strip_tags($text)));
+        $text = preg_replace('/[\p{Cc}\x{FFFE}\x{FFFF}]/u', '', fix_utf8($text));
         $text = str_replace(['"', '<'], ["\u{201D}", "\u{FF1C}"], $text);
         return preg_replace(
             ['/&(?=#|[A-Za-z][A-Za-z0-9]*;|lt|gt|quot|amp|LT|GT|QUOT|AMP)/', '/\[(?=\[)/', '/\{(?=\{)/'],
